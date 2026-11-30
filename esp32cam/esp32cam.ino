@@ -1,0 +1,301 @@
+// esp32cam.ino - Vision Vest camera: ESP32-S3-CAM N16R8 streams live video to the laptop.
+//
+//   http://<ip>/stream   MJPEG video (the laptop reads this)
+//   http://<ip>/capture  one JPEG picture
+//   http://<ip>/status   JSON: sensor, frame size, fps, Wi-Fi signal, free memory, errors
+//   http://<ip>/         a small test page with the stream
+//
+// The laptop finds the camera by itself: every 2 s the board broadcasts a "cam_hello" UDP packet
+// with its stream URL to port 5005. Errors are broadcast the same way so they reach the laptop log.
+//
+// Board settings (setup.bat sets them for you; for the Arduino IDE see README.md):
+//   Board "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM", Partition "Huge APP",
+//   USB CDC On Boot "Disabled", upload through the programmer base board (CH340, micro-USB).
+//
+// The Wi-Fi name and password are in secrets.h (written by setup.bat).
+
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <ESPmDNS.h>
+#include "esp_camera.h"
+#include "esp_http_server.h"
+#include "secrets.h"
+#include "camera_pins.h"
+
+// =========================================================================== SETTINGS
+// Frame size: FRAMESIZE_QVGA (320x240) is fastest and uses the least power,
+// FRAMESIZE_VGA (640x480) gives YOLO more detail. The laptop shrinks the picture to 320 anyway.
+#define CAM_FRAME_SIZE   FRAMESIZE_VGA
+#define CAM_JPEG_QUALITY 14          // 10 = best picture, 30 = smallest. 12-16 is a good range.
+#define CAM_XCLK_HZ      20000000    // camera clock. Lower to 10000000 if the picture has stripes.
+#define CAM_VFLIP        0           // 1 = turn the picture upside down (camera mounted upside down)
+#define CAM_HMIRROR      0           // 1 = mirror left/right
+#define MAX_FPS          15          // stream limit: more fps = more current from the battery
+
+// Wi-Fi transmit power. Lower = less current and fewer brown-out resets on a small boost converter.
+// WIFI_POWER_19_5dBm (strongest), WIFI_POWER_15dBm, WIFI_POWER_11dBm, WIFI_POWER_8_5dBm
+#define WIFI_TX_POWER    WIFI_POWER_15dBm
+
+#define HOSTNAME         "visionvest-cam"   // also reachable as http://visionvest-cam.local
+#define LAPTOP_PORT      5005               // same as laptop/settings.py and pico/config.py
+#define ANNOUNCE_MS      2000
+#define LED_BRIGHTNESS   6                  // onboard RGB LED, 0-255. Keep low: it costs current.
+// ===========================================================================
+
+WiFiUDP udp;
+httpd_handle_t server = nullptr;
+bool cameraOk = false;
+uint16_t sensorPid = 0;
+const char *sensorName = "none";
+volatile uint32_t frames = 0;
+volatile bool streaming = false;
+float fps = 0;
+uint32_t seqNo = 0;
+String lastError = "";
+uint32_t errorCount = 0;
+
+// ---------------------------------------------------------------- status LED
+void led(uint8_t r, uint8_t g, uint8_t b) {
+#if LED_PIN >= 0
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+  rgbLedWrite(LED_PIN, r, g, b);
+#else
+  neopixelWrite(LED_PIN, r, g, b);
+#endif
+#endif
+}
+
+// ---------------------------------------------------------------- UDP messages
+void sendPacket(const char *type, const String &values, const String &ok) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  String pkt = String("{\"type\":\"") + type + "\",\"src\":\"cam\",\"seq\":" + String(++seqNo) +
+               ",\"ts\":" + String(millis()) + ",\"values\":" + values + ",\"ok\":" + ok + "}";
+  IPAddress bc = WiFi.broadcastIP();
+  udp.beginPacket(bc, LAPTOP_PORT);
+  udp.print(pkt);
+  udp.endPacket();
+}
+
+void reportError(const String &msg) {
+  errorCount++;
+  lastError = msg;
+  Serial.println("ERROR: " + msg);
+  String m = msg;
+  m.replace("\"", "'");
+  sendPacket("error", "{\"msg\":\"" + m + "\"}", "{}");
+}
+
+String okJson() {
+  return String("{\"camera\":") + (cameraOk ? "true" : "false") + ",\"wifi\":" +
+         (WiFi.status() == WL_CONNECTED ? "true" : "false") + "}";
+}
+
+void announce() {
+  String ip = WiFi.localIP().toString();
+  String v = "{\"ip\":\"" + ip + "\",\"url\":\"http://" + ip + "/stream\",\"sensor\":\"" + sensorName +
+             "\",\"fps\":" + String(fps, 1) + ",\"rssi\":" + String(WiFi.RSSI()) +
+             ",\"streaming\":" + (streaming ? "true" : "false") +
+             ",\"psram\":" + String(ESP.getPsramSize() / 1024) + ",\"errors\":" + String(errorCount) + "}";
+  sendPacket("cam_hello", v, okJson());
+}
+
+// ---------------------------------------------------------------- camera
+bool startCamera() {
+  camera_config_t c = {};
+  c.ledc_channel = LEDC_CHANNEL_0;
+  c.ledc_timer = LEDC_TIMER_0;
+  c.pin_d0 = Y2_GPIO_NUM;  c.pin_d1 = Y3_GPIO_NUM;  c.pin_d2 = Y4_GPIO_NUM;  c.pin_d3 = Y5_GPIO_NUM;
+  c.pin_d4 = Y6_GPIO_NUM;  c.pin_d5 = Y7_GPIO_NUM;  c.pin_d6 = Y8_GPIO_NUM;  c.pin_d7 = Y9_GPIO_NUM;
+  c.pin_xclk = XCLK_GPIO_NUM;  c.pin_pclk = PCLK_GPIO_NUM;
+  c.pin_vsync = VSYNC_GPIO_NUM;  c.pin_href = HREF_GPIO_NUM;
+  c.pin_sccb_sda = SIOD_GPIO_NUM;  c.pin_sccb_scl = SIOC_GPIO_NUM;
+  c.pin_pwdn = PWDN_GPIO_NUM;  c.pin_reset = RESET_GPIO_NUM;
+  c.xclk_freq_hz = CAM_XCLK_HZ;
+  c.pixel_format = PIXFORMAT_JPEG;
+  c.frame_size = CAM_FRAME_SIZE;
+  c.jpeg_quality = CAM_JPEG_QUALITY;
+  c.grab_mode = CAMERA_GRAB_LATEST;      // always the newest frame: lowest delay
+  if (psramFound()) {
+    c.fb_location = CAMERA_FB_IN_PSRAM;
+    c.fb_count = 2;
+  } else {
+    c.fb_location = CAMERA_FB_IN_DRAM;
+    c.fb_count = 1;
+    c.frame_size = FRAMESIZE_QVGA;
+    reportError("PSRAM not found: check the board setting PSRAM = OPI PSRAM. Using 320x240.");
+  }
+  esp_err_t err = esp_camera_init(&c);
+  if (err != ESP_OK) {
+    reportError("camera init failed (0x" + String(err, HEX) +
+                "): check the ribbon cable (contacts down, latch closed) and the pin map in camera_pins.h");
+    return false;
+  }
+  sensor_t *s = esp_camera_sensor_get();
+  sensorPid = s->id.PID;
+  switch (sensorPid) {
+    case 0x26: sensorName = "OV2640"; break;
+    case 0x3660: sensorName = "OV3660"; break;
+    case 0x5640: sensorName = "OV5640"; break;
+    default: sensorName = "unknown"; break;
+  }
+  Serial.printf("Camera OK: sensor %s (PID 0x%04X)\n", sensorName, sensorPid);
+  s->set_vflip(s, CAM_VFLIP);
+  s->set_hmirror(s, CAM_HMIRROR);
+  if (sensorPid == 0x3660 || sensorPid == 0x5640) s->set_vflip(s, !CAM_VFLIP);  // these sensors start flipped
+  return true;
+}
+
+// ---------------------------------------------------------------- web server
+#define PART_BOUNDARY "visionvestframe"
+static const char *STREAM_TYPE = "multipart/x-mixed-replace;boundary=" PART_BOUNDARY;
+static const char *STREAM_BOUNDARY = "\r\n--" PART_BOUNDARY "\r\n";
+static const char *STREAM_PART = "Content-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
+
+esp_err_t streamHandler(httpd_req_t *req) {
+  if (!cameraOk) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "camera not working, see /status");
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, STREAM_TYPE);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  char part[80];
+  esp_err_t res = ESP_OK;
+  streaming = true;
+  const uint32_t minGap = 1000 / MAX_FPS;
+  uint32_t last = 0;
+  while (res == ESP_OK) {
+    uint32_t now = millis();
+    if (now - last < minGap) { delay(minGap - (now - last)); }
+    last = millis();
+    camera_fb_t *fb = esp_camera_fb_get();
+    if (!fb) { reportError("frame capture failed"); res = ESP_FAIL; break; }
+    size_t hl = snprintf(part, sizeof(part), STREAM_PART, fb->len);
+    res = httpd_resp_send_chunk(req, STREAM_BOUNDARY, strlen(STREAM_BOUNDARY));
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, part, hl);
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
+    esp_camera_fb_return(fb);
+    frames++;
+  }
+  streaming = false;
+  return res;   // the laptop closed the connection or Wi-Fi dropped: it will reconnect
+}
+
+esp_err_t captureHandler(httpd_req_t *req) {
+  camera_fb_t *fb = cameraOk ? esp_camera_fb_get() : nullptr;
+  if (!fb) { httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no frame"); return ESP_FAIL; }
+  httpd_resp_set_type(req, "image/jpeg");
+  esp_err_t r = httpd_resp_send(req, (const char *)fb->buf, fb->len);
+  esp_camera_fb_return(fb);
+  return r;
+}
+
+esp_err_t statusHandler(httpd_req_t *req) {
+  String j = "{\"sensor\":\"" + String(sensorName) + "\",\"pid\":" + String(sensorPid) +
+             ",\"fps\":" + String(fps, 1) + ",\"rssi\":" + String(WiFi.RSSI()) +
+             ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"psram_kb\":" + String(ESP.getPsramSize() / 1024) +
+             ",\"uptime_s\":" + String(millis() / 1000) + ",\"errors\":" + String(errorCount) +
+             ",\"last_error\":\"" + lastError + "\",\"ok\":" + okJson() + "}";
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, j.c_str(), j.length());
+}
+
+esp_err_t indexHandler(httpd_req_t *req) {
+  const char *page = "<html><body style='background:#222;color:#eee;font-family:sans-serif'>"
+                     "<h3>Vision Vest camera</h3><img src='/stream' style='max-width:100%'>"
+                     "<p><a style='color:#9cf' href='/status'>status</a></p></body></html>";
+  httpd_resp_set_type(req, "text/html");
+  return httpd_resp_send(req, page, strlen(page));
+}
+
+void startServer() {
+  httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+  cfg.server_port = 80;
+  cfg.max_uri_handlers = 8;
+  cfg.lru_purge_enable = true;          // a new viewer can take over from a dead connection
+  if (httpd_start(&server, &cfg) != ESP_OK) { reportError("web server did not start"); return; }
+  httpd_uri_t u1 = {"/", HTTP_GET, indexHandler, nullptr};
+  httpd_uri_t u2 = {"/stream", HTTP_GET, streamHandler, nullptr};
+  httpd_uri_t u3 = {"/capture", HTTP_GET, captureHandler, nullptr};
+  httpd_uri_t u4 = {"/status", HTTP_GET, statusHandler, nullptr};
+  httpd_register_uri_handler(server, &u1);
+  httpd_register_uri_handler(server, &u2);
+  httpd_register_uri_handler(server, &u3);
+  httpd_register_uri_handler(server, &u4);
+}
+
+// ---------------------------------------------------------------- Wi-Fi
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(HOSTNAME);
+  WiFi.setSleep(false);                 // no modem sleep: smooth video
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.setTxPower(WIFI_TX_POWER);
+  Serial.printf("Wi-Fi: connecting to %s", WIFI_SSID);
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) {
+    led(0, 0, (millis() / 250) % 2 ? LED_BRIGHTNESS : 0);   // blue blink = connecting
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println();
+}
+
+// ---------------------------------------------------------------- main
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.println("\nVision Vest camera starting");
+  Serial.printf("Flash %u MB, PSRAM %u KB\n", ESP.getFlashChipSize() / 1048576, ESP.getPsramSize() / 1024);
+  led(LED_BRIGHTNESS, LED_BRIGHTNESS, 0);
+  cameraOk = startCamera();
+  connectWiFi();
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("Wi-Fi connected. Stream: http://" + WiFi.localIP().toString() + "/stream");
+    if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+    udp.begin(LAPTOP_PORT + 2);
+  } else {
+    Serial.println("Wi-Fi not connected yet (wrong name/password, or the network is 5 GHz only). Retrying.");
+  }
+  startServer();
+  if (!cameraOk) reportError("camera not working: video is off, the rest keeps running");
+}
+
+void loop() {
+  static uint32_t lastAnnounce = 0, lastFps = 0, lastFrames = 0, lastWifiMsg = 0;
+  static bool wasConnected = false;
+  uint32_t now = millis();
+  bool up = WiFi.status() == WL_CONNECTED;
+
+  if (up && !wasConnected) {
+    Serial.println("Wi-Fi up: http://" + WiFi.localIP().toString() + "/stream");
+    MDNS.end();
+    MDNS.begin(HOSTNAME);
+    udp.begin(LAPTOP_PORT + 2);
+    lastAnnounce = 0;
+  }
+  if (!up && wasConnected) Serial.println("Wi-Fi lost, reconnecting");
+  if (!up && now - lastWifiMsg > 10000) {
+    lastWifiMsg = now;
+    WiFi.reconnect();
+  }
+  wasConnected = up;
+
+  if (now - lastFps >= 2000) {
+    fps = (frames - lastFrames) * 1000.0 / (now - lastFps);
+    lastFrames = frames;
+    lastFps = now;
+  }
+  if (up && now - lastAnnounce >= ANNOUNCE_MS) {
+    lastAnnounce = now;
+    announce();
+    if (!cameraOk) reportError("camera not working");
+  }
+
+  // LED: red = camera fault, blue blink = no Wi-Fi, green = streaming, dim green blink = waiting
+  if (!cameraOk) led(LED_BRIGHTNESS, 0, 0);
+  else if (!up) led(0, 0, (now / 250) % 2 ? LED_BRIGHTNESS : 0);
+  else if (streaming) led(0, LED_BRIGHTNESS, 0);
+  else led(0, (now / 1000) % 2 ? LED_BRIGHTNESS : 0, 0);
+  delay(50);
+}

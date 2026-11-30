@@ -1,0 +1,6 @@
+ultralytics>=8.3.0      # YOLO11 (brings torch, opencv-python and numpy with it)
+opencv-python>=4.8
+numpy>=1.24
+pyttsx3>=2.90           # offline voice (Windows SAPI5 / macOS / espeak on Linux)
+pyserial>=3.5           # finds the Pico and the camera's programmer board on USB
+mpremote>=1.22          # copies the firmware onto the Pico

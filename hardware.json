@@ -1,0 +1,595 @@
+{
+  "_about": "ONE data file for the wiring: the wiring guide's figures and tables are drawn from it, and tests/config_match_test.py checks pico/config.py against it. Holes: a1..j63 = breadboard; 'R+'/'R-' = right red/blue rail, 'L+'/'L-' = left red/blue rail, the number is the row it is level with.",
+  "project": "PRJ-023 Vision Vest",
+  "pico_pins": [
+    {
+      "pin": 19,
+      "gp": "GP14",
+      "config": "TRIG_PIN",
+      "value": 14,
+      "use": "HC-SR04 Trig",
+      "color": "#e0b000"
+    },
+    {
+      "pin": 20,
+      "gp": "GP15",
+      "config": "ECHO_PIN",
+      "value": 15,
+      "use": "HC-SR04 Echo (through the 1 k / 2 k divider)",
+      "color": "#2e9e44"
+    },
+    {
+      "pin": 21,
+      "gp": "GP16",
+      "config": "BUZZER_PIN",
+      "value": 16,
+      "use": "Buzzer: R4 1 k to the S8050 base",
+      "color": "#f08a00"
+    },
+    {
+      "pin": 34,
+      "gp": "GP28",
+      "config": "BATTERY_ADC_PIN",
+      "value": 28,
+      "use": "Battery sense (R5 in P8, R6 to GND)",
+      "color": "#8e44ad"
+    },
+    {
+      "pin": 31,
+      "gp": "GP26",
+      "config": "METER_ADC_PIN",
+      "value": 26,
+      "use": "MT3608 meter (optional, only while setting 5 V)",
+      "color": "#9aa5b1"
+    },
+    {
+      "pin": 33,
+      "gp": "GND",
+      "config": null,
+      "value": null,
+      "use": "Ground: W1 to the rail, R6",
+      "color": "#222222"
+    },
+    {
+      "pin": 39,
+      "gp": "VSYS",
+      "config": null,
+      "value": null,
+      "use": "Power in: 5 V rail through D1 + D2 (1N4148)",
+      "color": "#d62828"
+    },
+    {
+      "pin": 40,
+      "gp": "VBUS",
+      "config": null,
+      "value": null,
+      "use": "NEVER connect (USB 5 V)",
+      "color": "#ffffff"
+    }
+  ],
+  "esp32_pins": [
+    {
+      "name": "5V",
+      "use": "5 V rail (W11)",
+      "color": "#d62828"
+    },
+    {
+      "name": "GND",
+      "use": "ground rail (W12)",
+      "color": "#222222"
+    }
+  ],
+  "esp32_left": [
+    "EN",
+    "TXD",
+    "RXD",
+    "IO19",
+    "IO20",
+    "IO0",
+    "GND",
+    "3V3"
+  ],
+  "esp32_right": [
+    "IO41",
+    "IO40",
+    "IO39",
+    "IO38",
+    "IO47",
+    "IO14",
+    "GND",
+    "5V"
+  ],
+  "parts": [
+    {
+      "qty": "1",
+      "ref": "U1",
+      "part": "Raspberry Pi Pico 2 W (headers soldered)",
+      "use": "Distance sensor, buzzer, battery check, Wi-Fi link to the laptop"
+    },
+    {
+      "qty": "1",
+      "ref": "U2",
+      "part": "ESP32-S3-CAM N16R8 + camera + programmer base board",
+      "use": "Video to the laptop. The base board is only for uploading."
+    },
+    {
+      "qty": "1",
+      "ref": "U3",
+      "part": "HC-SR04 ultrasonic sensor (Trig/SCL/Rx, Echo/Tx/SDA version)",
+      "use": "Distance straight ahead, 2-400 cm"
+    },
+    {
+      "qty": "1",
+      "ref": "B1",
+      "part": "18650 Li-ion cell with welded tabs",
+      "use": "Battery (one cell, 1S). Its tabs are soldered to the TP4056."
+    },
+    {
+      "qty": "1",
+      "ref": "U4",
+      "part": "TP4056 USB-C charger with protection (B+/B-, OUT+/OUT-)",
+      "use": "Charges the pack, cuts off at over-discharge and short circuit"
+    },
+    {
+      "qty": "1",
+      "ref": "U5",
+      "part": "MT3608 boost converter",
+      "use": "Makes 5.0 V from the 3.0-4.2 V pack"
+    },
+    {
+      "qty": "1",
+      "ref": "U6",
+      "part": "1S lithium battery level indicator",
+      "use": "4-bar battery level, on only when the power link is in"
+    },
+    {
+      "qty": "1",
+      "ref": "BZ1",
+      "part": "Active buzzer 5 V (TMB12A05)",
+      "use": "Local fail-safe alarm"
+    },
+    {
+      "qty": "1",
+      "ref": "Q1",
+      "part": "S8050 NPN transistor",
+      "use": "Switches the buzzer (the Pico pin cannot)"
+    },
+    {
+      "qty": "3",
+      "ref": "D1, D2, D3",
+      "part": "1N4148 diodes (glass, black band)",
+      "use": "D1+D2: 5 V rail to VSYS. D3: buzzer flyback."
+    },
+    {
+      "qty": "1",
+      "ref": "C1",
+      "part": "1000 uF 16 V electrolytic (Nichicon)",
+      "use": "5 V rail reserve for the Wi-Fi current bursts"
+    },
+    {
+      "qty": "1",
+      "ref": "C2",
+      "part": "100 nF ceramic (104)",
+      "use": "5 V rail high-frequency filter"
+    },
+    {
+      "qty": "4",
+      "ref": "R1-R4",
+      "part": "1 kohm resistors (brown-black-red) - from your supplies",
+      "use": "R1-R3: ECHO divider (1 k / 2 k). R4: transistor base."
+    },
+    {
+      "qty": "2",
+      "ref": "R5, R6",
+      "part": "100 kohm resistors (brown-black-yellow) - from your supplies",
+      "use": "Battery sense divider. R5 is soldered into the middle of wire P8; R6 sits on the board."
+    },
+    {
+      "qty": "1",
+      "ref": "-",
+      "part": "BB-01 830-point breadboard + jumper wires (from PRJ-004)",
+      "use": "7 male-male, 4 female-male jumpers, 2 long jumpers for the rail links. One female and one male jumper half make the power link."
+    },
+    {
+      "qty": "-",
+      "ref": "-",
+      "part": "Hook-up wire (red, black), soldering iron, solder, insulating tape",
+      "use": "The soldered power wires P1-P10 (battery, TP4056, MT3608, indicator)"
+    }
+  ],
+  "parts_optional": [
+    {
+      "qty": "1",
+      "ref": "R7",
+      "part": "100 kohm",
+      "use": "Only if you have NO multimeter: Pico as voltmeter to set the MT3608"
+    },
+    {
+      "qty": "1",
+      "ref": "R8",
+      "part": "10 kohm (brown-black-orange)",
+      "use": "Same, lower half of the 11:1 meter divider"
+    }
+  ],
+  "not_used": [
+    {
+      "part": "Second 18650 cell",
+      "why": "Spare. One cell is enough; it gives about half the run time of two."
+    },
+    {
+      "part": "Black 2 x 18650 holder",
+      "why": "Wired for two cells in SERIES (7.4-8.4 V): wrong for this project. Keep it aside."
+    },
+    {
+      "part": "BC547",
+      "why": "S8050 is used: it handles 500 mA (BC547: 100 mA)."
+    },
+    {
+      "part": "Second 1000 uF capacitor",
+      "why": "Spare. You may add it next to C2 at rows 15 (stripe to the blue rail)."
+    }
+  ],
+  "power_budget": [
+    {
+      "load": "ESP32-S3-CAM streaming (Wi-Fi 15 dBm, VGA, RGB LED dim)",
+      "avg_ma": 300,
+      "peak_ma": 450
+    },
+    {
+      "load": "Pico 2 W with Wi-Fi",
+      "avg_ma": 80,
+      "peak_ma": 150
+    },
+    {
+      "load": "HC-SR04",
+      "avg_ma": 15,
+      "peak_ma": 15
+    },
+    {
+      "load": "Buzzer (when sounding)",
+      "avg_ma": 30,
+      "peak_ma": 30
+    }
+  ],
+  "power_notes": {
+    "rail_v": 5.0,
+    "efficiency": 0.85,
+    "pack_v_nominal": 3.7,
+    "pack_v_low": 3.3,
+    "indicator_ma": 10
+  },
+  "offboard": [
+    {
+      "id": "P1",
+      "color": "red",
+      "from": "Cell + tab",
+      "to": "TP4056 B+",
+      "step": "A",
+      "note": "SOLDER both ends. Unprotected: a loose end can short the cell."
+    },
+    {
+      "id": "P2",
+      "color": "black",
+      "from": "Cell - tab",
+      "to": "TP4056 B-",
+      "step": "A",
+      "note": "SOLDER both ends (brown is fine)."
+    },
+    {
+      "id": "P3",
+      "color": "black",
+      "from": "TP4056 OUT-",
+      "to": "MT3608 VIN-",
+      "step": "B",
+      "note": ""
+    },
+    {
+      "id": "P4",
+      "color": "red",
+      "from": "TP4056 OUT+",
+      "to": "power link: FEMALE socket",
+      "step": "B",
+      "note": "half a female jumper. The live side gets the covered socket."
+    },
+    {
+      "id": "P5",
+      "color": "red",
+      "from": "MT3608 VIN+",
+      "to": "power link: MALE pin",
+      "step": "B",
+      "note": "half a male jumper. Plug into P4 = ON, pull out = OFF."
+    },
+    {
+      "id": "P6",
+      "color": "red",
+      "from": "Indicator +",
+      "to": "MT3608 VIN+",
+      "step": "B",
+      "note": "same pad as P5"
+    },
+    {
+      "id": "P7",
+      "color": "black",
+      "from": "Indicator -",
+      "to": "MT3608 VIN-",
+      "step": "B",
+      "note": "same pad as P3"
+    },
+    {
+      "id": "P8",
+      "color": "purple",
+      "from": "MT3608 VIN+",
+      "to": "breadboard j7 (GP28)",
+      "step": "B",
+      "note": "R5 100 k soldered into the MIDDLE of this wire, taped over. Male pin end. Into j7 in Step E."
+    },
+    {
+      "id": "P9",
+      "color": "red",
+      "from": "MT3608 VOUT+",
+      "to": "R+ (row 10)",
+      "step": "B",
+      "note": "male pin end. Into the rail only after it reads 5.0 V (Step D)."
+    },
+    {
+      "id": "P10",
+      "color": "black",
+      "from": "MT3608 VOUT-",
+      "to": "R- (row 11)",
+      "step": "B",
+      "note": "male pin end (Step D)."
+    }
+  ],
+  "steps": {
+    "A": "Battery to the TP4056 (soldered)",
+    "B": "Power assembly off the board, and setting the MT3608 to 5.0 V",
+    "C": "Place the Pico, its ground and the VSYS diodes",
+    "D": "5 V onto the rails, rail links and capacitors",
+    "E": "Battery sense",
+    "F": "HC-SR04 and the ECHO divider (left side)",
+    "G": "Buzzer and transistor (right side)",
+    "H": "ESP32-S3-CAM on the board"
+  },
+  "wires": [
+    {
+      "id": "W1",
+      "type": "M-M",
+      "color": "black",
+      "from": "j8",
+      "to": "R-8",
+      "step": "C",
+      "note": "Pico pin 33 GND to the right blue rail"
+    },
+    {
+      "id": "W2",
+      "type": "M-M long",
+      "color": "red",
+      "from": "R+60",
+      "to": "L+60",
+      "step": "D",
+      "note": "rail link: right red to left red"
+    },
+    {
+      "id": "W3",
+      "type": "M-M long",
+      "color": "black",
+      "from": "R-61",
+      "to": "L-61",
+      "step": "D",
+      "note": "rail link: right blue to left blue"
+    },
+    {
+      "id": "W4",
+      "type": "F-M",
+      "color": "red",
+      "from": "HC-SR04 Vcc",
+      "to": "L+18",
+      "step": "F",
+      "note": ""
+    },
+    {
+      "id": "W5",
+      "type": "F-M",
+      "color": "yellow",
+      "from": "HC-SR04 Trig",
+      "to": "b19",
+      "step": "F",
+      "note": "GP14 (pin 19)"
+    },
+    {
+      "id": "W6",
+      "type": "F-M",
+      "color": "green",
+      "from": "HC-SR04 Echo",
+      "to": "a23",
+      "step": "F",
+      "note": "into the divider, NOT to the Pico"
+    },
+    {
+      "id": "W7",
+      "type": "F-M",
+      "color": "black",
+      "from": "HC-SR04 Gnd",
+      "to": "L-25",
+      "step": "F",
+      "note": ""
+    },
+    {
+      "id": "W8",
+      "type": "M-M",
+      "color": "green",
+      "from": "b26",
+      "to": "b20",
+      "step": "F",
+      "note": "divider middle to GP15 (pin 20)"
+    },
+    {
+      "id": "W9",
+      "type": "M-M",
+      "color": "black",
+      "from": "j22",
+      "to": "R-22",
+      "step": "G",
+      "note": "S8050 emitter to ground"
+    },
+    {
+      "id": "W10",
+      "type": "M-M",
+      "color": "red",
+      "from": "a24",
+      "to": "L+24",
+      "step": "G",
+      "note": "buzzer + to 5 V"
+    },
+    {
+      "id": "W11",
+      "type": "M-M",
+      "color": "red",
+      "from": "j47",
+      "to": "R+47",
+      "step": "H",
+      "note": "ESP32 5V pin (i47) to the red rail"
+    },
+    {
+      "id": "W12",
+      "type": "M-M",
+      "color": "black",
+      "from": "j46",
+      "to": "R-46",
+      "step": "H",
+      "note": "ESP32 GND pin (i46) to the blue rail"
+    }
+  ],
+  "components": [
+    {
+      "ref": "D1",
+      "kind": "diode",
+      "a": "R+1",
+      "k": "i2",
+      "step": "C",
+      "value": "1N4148",
+      "note": "band (cathode) in i2"
+    },
+    {
+      "ref": "D2",
+      "kind": "diode",
+      "a": "R+3",
+      "k": "j2",
+      "step": "C",
+      "value": "1N4148",
+      "note": "band (cathode) in j2"
+    },
+    {
+      "ref": "C2",
+      "kind": "cap",
+      "a": "R+13",
+      "k": "R-13",
+      "step": "D",
+      "value": "100 nF (104)",
+      "note": "either way round"
+    },
+    {
+      "ref": "C1",
+      "kind": "ecap",
+      "a": "R+49",
+      "k": "R-49",
+      "step": "D",
+      "value": "1000 uF 16 V",
+      "note": "long leg (+) in the red rail, stripe (-) in the blue rail"
+    },
+    {
+      "ref": "R6",
+      "kind": "res",
+      "a": "i7",
+      "k": "i8",
+      "step": "E",
+      "value": "100 k",
+      "note": "stands upright between two neighbouring holes"
+    },
+    {
+      "ref": "R1",
+      "kind": "res",
+      "a": "c23",
+      "k": "c26",
+      "step": "F",
+      "value": "1 k",
+      "note": "top of the divider"
+    },
+    {
+      "ref": "R2",
+      "kind": "res",
+      "a": "d26",
+      "k": "d29",
+      "step": "F",
+      "value": "1 k",
+      "note": "R2 + R3 = 2 k"
+    },
+    {
+      "ref": "R3",
+      "kind": "res",
+      "a": "a29",
+      "k": "L-29",
+      "step": "F",
+      "value": "1 k",
+      "note": "one leg in the left blue rail"
+    },
+    {
+      "ref": "R4",
+      "kind": "res",
+      "a": "i20",
+      "k": "i23",
+      "step": "G",
+      "value": "1 k",
+      "note": "from GP16 to the base"
+    },
+    {
+      "ref": "Q1",
+      "kind": "npn",
+      "e": "h22",
+      "b": "h23",
+      "c": "h24",
+      "step": "G",
+      "value": "S8050",
+      "note": "E h22, B h23, C h24"
+    },
+    {
+      "ref": "D3",
+      "kind": "diode",
+      "a": "i24",
+      "k": "R+24",
+      "step": "G",
+      "value": "1N4148",
+      "note": "band (cathode) in the red rail"
+    },
+    {
+      "ref": "BZ1",
+      "kind": "buzzer",
+      "a": "e24",
+      "k": "f24",
+      "step": "G",
+      "value": "TMB12A05",
+      "note": "+ (long leg) in e24, - in f24: it straddles the middle gap"
+    }
+  ],
+  "offboard_ends": {
+    "P8": "j7",
+    "P9": "R+10",
+    "P10": "R-11"
+  },
+  "meter_option": {
+    "parts": [
+      "P9 end: f52 (temporarily, NOT in R+10)",
+      "R7 100 k: g52 - g55",
+      "R8 10 k: h55 - h58",
+      "M1 (M-M): i55 - j10 (GP26, pin 31)",
+      "M2 (M-M): i58 - R- rail (row 58)"
+    ]
+  },
+  "_power_link": "PL is not on the breadboard any more: it is P4's female socket plugged onto P5's male pin, off the board.",
+  "esp32_board": {
+    "left_col": "b",
+    "right_col": "i",
+    "first_row": 40,
+    "note": "ESP32-S3-CAM pushed into the breadboard: left header in column b, right header in column i, rows 40-47, camera end toward the Pico."
+  }
+}

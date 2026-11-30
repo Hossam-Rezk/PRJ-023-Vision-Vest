@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+tools/
+laptop/models/
+laptop/logs/
+pico/secrets.py
+esp32cam/secrets.h
+tests/stream_test_frame.jpg
+datasets/
+CLAUDE.md
+logs/
+.claude/

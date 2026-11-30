@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision Vest Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c232c; --line: #2a323d;
+    --text: #e6edf3; --muted: #8b96a5; --blue: #4ea1ff;
+    --stop: #ff4d4f; --warn: #ffb020; --go: #3fb950; --off: #6e7681;
+    --radius: 12px;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f4f6f9; --panel: #ffffff; --panel2: #f0f3f7; --line: #d8dee6;
+      --text: #1b2430; --muted: #5d6b7c; --blue: #1f6fd1;
+      --stop: #d92d2f; --warn: #b7790b; --go: #1f8a3a; --off: #8a94a0;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f6f9; --panel: #ffffff; --panel2: #f0f3f7; --line: #d8dee6;
+    --text: #1b2430; --muted: #5d6b7c; --blue: #1f6fd1;
+    --stop: #d92d2f; --warn: #b7790b; --go: #1f8a3a; --off: #8a94a0;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+           padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 18px; margin: 0; color: var(--blue); letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px;
+          background: var(--panel2); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .dot.ok { background: var(--go); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--stop); }
+  button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel2);
+           border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--blue); }
+  button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  main { display: grid; gap: 16px; padding: 16px 20px 8px;
+         grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); max-width: 1500px; margin: 0 auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card h2, .command h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+  .video { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+  .video img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .video .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #8b96a5; font-size: 14px; text-align: center; padding: 20px; }
+  .video-bar { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .video-bar b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .command { text-align: center; padding: 20px 16px; border-radius: var(--radius); border: 2px solid var(--line);
+             background: var(--panel); transition: border-color .2s, background .2s; }
+  .command .word { font-size: 52px; font-weight: 800; letter-spacing: 2px; line-height: 1.1; }
+  .command .why { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 2.9em; }
+  .command.STOP { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 14%, var(--panel)); }
+  .command.STOP .word { color: var(--stop); }
+  .command.LEFT, .command.RIGHT { border-color: var(--warn); }
+  .command.LEFT .word, .command.RIGHT .word { color: var(--warn); }
+  .command.FORWARD { border-color: var(--go); } .command.FORWARD .word { color: var(--go); }
+
+  .big { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 15px; color: var(--muted); font-weight: 500; }
+  .gauge { position: relative; height: 14px; border-radius: 7px; margin: 12px 0 4px;
+           background: linear-gradient(90deg, var(--stop) 0 var(--g1), var(--warn) var(--g1) var(--g2), var(--go) var(--g2) 100%); opacity: .35; }
+  .gauge-wrap { position: relative; }
+  .needle { position: absolute; top: 8px; width: 4px; height: 22px; border-radius: 2px; background: var(--text);
+            transform: translateX(-2px); transition: left .15s; }
+  .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; position: relative; height: 14px; }
+  .scale span { position: absolute; transform: translateX(-50%); }
+
+  .zones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .zone { border-radius: 8px; padding: 10px 6px; text-align: center; background: var(--panel2); border: 1px solid var(--line); }
+  .zone .n { font-size: 12px; color: var(--muted); letter-spacing: .6px; }
+  .zone .s { font-weight: 700; margin-top: 2px; }
+  .zone.free .s { color: var(--go); }
+  .zone.blocked { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 12%, var(--panel2)); }
+  .zone.blocked .s { color: var(--stop); }
+  .zone .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  .zone .bar i { display: block; height: 100%; background: var(--blue); width: 0; transition: width .15s; }
+
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-weight: 600; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
+  .batt { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 4px; }
+  .batt i { display: block; height: 100%; width: 0; background: var(--go); transition: width .3s; }
+
+  .lower { grid-column: 1 / -1; display: grid; gap: 16px; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+  canvas { width: 100%; height: 180px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.ign { color: var(--muted); }
+  .log { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  .log li { padding: 3px 0; border-bottom: 1px dashed var(--line); display: flex; gap: 8px; }
+  .log .t { color: var(--muted); flex: none; }
+  .log .WARNING { color: var(--warn); } .log .ERROR { color: var(--stop); }
+  .counts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .counts .pill b { color: var(--text); }
+
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px 20px 24px; }
+  footer strong { color: var(--text); }
+
+  @media (max-width: 900px) {
+    main, .lower { grid-template-columns: 1fr; }
+    header, main { padding-left: 16px; padding-right: 16px; }
+    .command .word { font-size: 42px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vision Vest</h1>
+  <span class="sub">PRJ-023 &middot; laptop dashboard</span>
+  <span class="pill" id="mode"><span class="dot"></span><span>connecting</span></span>
+  <span class="pill">up <b id="uptime">0:00</b></span>
+  <span class="spacer"></span>
+  <button id="muteBtn" aria-pressed="false" title="Turn the voice off or on">Voice on</button>
+  <button id="sayBtn" title="Speak a test phrase">Test voice</button>
+  <button id="videoBtn" aria-pressed="false" title="Pause the live picture (saves laptop power)">Pause video</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Camera &middot; zones and detections</h2>
+    <div class="video">
+      <img id="video" alt="Live camera picture with left, center and right zones and the detected objects">
+      <div class="empty" id="videoEmpty">Waiting for the picture &hellip;</div>
+    </div>
+    <div class="video-bar">
+      <span>camera <b id="camState">--</b></span>
+      <span>stream <b id="fps">--</b> fps</span>
+      <span>YOLO <b id="yolo">--</b> ms</span>
+      <span>objects <b id="nobj">0</b></span>
+    </div>
+  </section>
+
+  <div class="col">
+    <section class="command" id="command" aria-live="assertive">
+      <h2>Spoken command</h2>
+      <div class="word" id="cmdWord">&hellip;</div>
+      <div class="why" id="cmdWhy">&nbsp;</div>
+    </section>
+
+    <section class="card">
+      <h2>Ultrasonic distance</h2>
+      <div class="big" id="dist">-- <small>cm</small></div>
+      <div class="gauge-wrap">
+        <div class="gauge" id="gauge"></div>
+        <div class="needle" id="needle" style="left:100%"></div>
+      </div>
+      <div class="scale" id="scale"></div>
+    </section>
+
+    <section class="card">
+      <h2>Zones</h2>
+      <div class="zones" id="zones"></div>
+    </section>
+
+    <section class="card">
+      <h2>Devices</h2>
+      <div class="stats">
+        <div class="stat"><div class="k">Pico 2 W</div><div class="v"><span class="dot" id="picoDot"></span><span id="pico">--</span></div></div>
+        <div class="stat"><div class="k">ESP32-S3 camera</div><div class="v"><span class="dot" id="camDot"></span><span id="cam">--</span></div></div>
+        <div class="stat"><div class="k">Battery (1S 18650)</div><div class="v" id="batt">--</div><div class="batt"><i id="battBar"></i></div></div>
+        <div class="stat"><div class="k">Voice</div><div class="v"><span class="dot" id="voiceDot"></span><span id="voice">--</span></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="lower">
+    <section class="card">
+      <h2>Distance, last 60 seconds</h2>
+      <canvas id="chart" aria-label="Distance over the last 60 seconds"></canvas>
+      <div class="counts" id="counts"></div>
+    </section>
+    <section class="card">
+      <h2>Detections now</h2>
+      <table>
+        <thead><tr><th>Object</th><th>Conf.</th><th>Zone</th><th>Height</th></tr></thead>
+        <tbody id="dets"><tr><td colspan="4" class="ign">none</td></tr></tbody>
+      </table>
+    </section>
+    <section class="card" style="grid-column: 1 / -1">
+      <h2>Event log</h2>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <strong>Vision Vest is an aid, not a replacement for a white cane.</strong>
+  It does not detect drop-offs, stairs going down, or obstacles at head height.
+</footer>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const MAX_CM = 300;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  let S = null, limitsSet = false, videoPaused = false;
+
+  const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+  const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false});
+  const setDot = (el, cls) => { el.className = "dot " + (cls || ""); };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+  function setLimits(l) {
+    const g1 = (l.stop_cm / MAX_CM * 100) + "%", g2 = (l.warn_cm / MAX_CM * 100) + "%";
+    $("gauge").style.setProperty("--g1", g1); $("gauge").style.setProperty("--g2", g2);
+    $("scale").innerHTML = [0, l.stop_cm, l.warn_cm, MAX_CM].map(v =>
+      `<span style="left:${v / MAX_CM * 100}%">${v === MAX_CM ? v + "+" : v}</span>`).join("");
+    limitsSet = true;
+  }
+
+  function zoneOf(d, z) { const c = (d.x1 + d.x2) / 2; return c < z[0] ? "LEFT" : c < z[1] ? "CENTER" : "RIGHT"; }
+
+  function render(st) {
+    S = st;
+    if (!limitsSet) setLimits(st.limits);
+    // header
+    const demo = st.mode !== "live";
+    $("mode").innerHTML = `<span class="dot ${demo ? "warn" : "ok"}"></span><span>${demo ? esc(st.mode) : "live"}</span>`;
+    $("uptime").textContent = fmtTime(st.uptime_s || 0);
+    $("muteBtn").setAttribute("aria-pressed", st.muted ? "true" : "false");
+    $("muteBtn").textContent = st.muted ? "Voice off" : "Voice on";
+
+    // command
+    const cmd = st.command || null;
+    $("command").className = "command " + (cmd || "");
+    $("cmdWord").textContent = cmd || "…";
+    $("cmdWhy").textContent = st.reason || " ";
+
+    // distance
+    let dtxt = "--", pos = 100;
+    if (!st.dist_fresh) dtxt = "no data";
+    else if (!st.dist_ok) dtxt = "fault";
+    else if (st.dist_cm == null) dtxt = "clear";
+    else { dtxt = Math.round(st.dist_cm); pos = Math.min(100, st.dist_cm / MAX_CM * 100); }
+    $("dist").innerHTML = esc(dtxt) + (typeof dtxt === "number" ? " <small>cm</small>" : "");
+    $("dist").style.color = typeof dtxt !== "number" ? "" :
+      st.dist_cm < st.limits.stop_cm ? css("--stop") : st.dist_cm < st.limits.warn_cm ? css("--warn") : css("--go");
+    $("needle").style.left = pos + "%";
+    $("needle").style.opacity = st.dist_fresh && st.dist_ok ? 1 : .25;
+
+    // zones
+    $("zones").innerHTML = ["LEFT", "CENTER", "RIGHT"].map(z => {
+      const b = st.blocked && st.blocked[z], sc = (st.scores && st.scores[z]) || 0;
+      return `<div class="zone ${b ? "blocked" : "free"}"><div class="n">${z}</div><div class="s">${b ? "blocked" : "free"}</div>
+              <div class="bar"><i style="width:${Math.min(100, sc * 100)}%"></i></div></div>`;
+    }).join("");
+
+    // camera
+    $("camState").textContent = st.cam || "--";
+    $("fps").textContent = st.fps != null ? st.fps.toFixed(1) : "--";
+    $("yolo").textContent = st.yolo_ms != null ? Math.round(st.yolo_ms) : "--";
+    $("nobj").textContent = (st.detections || []).length;
+    $("videoEmpty").style.display = st.cam_fresh && !videoPaused ? "none" : "grid";
+    $("videoEmpty").textContent = videoPaused ? "Video paused" : "Waiting for the picture …";
+
+    // devices
+    $("pico").textContent = st.pico || "--";
+    setDot($("picoDot"), st.mode !== "live" ? "warn" : st.dist_fresh ? (st.dist_ok ? "ok" : "bad") : "bad");
+    $("cam").textContent = st.cam || "--";
+    setDot($("camDot"), st.mode !== "live" ? "warn" : st.cam_fresh ? "ok" : "bad");
+    if (st.batt_v != null) {
+      $("batt").textContent = st.batt_v.toFixed(2) + " V · " + st.batt_state;
+      const pct = Math.max(0, Math.min(100, (st.batt_v - 3.2) / (4.2 - 3.2) * 100));
+      $("battBar").style.width = pct + "%";
+      $("battBar").style.background = st.batt_state === "ok" ? css("--go") : st.batt_state === "low" ? css("--warn") : css("--stop");
+    } else { $("batt").textContent = "--"; $("battBar").style.width = "0"; }
+    $("voice").textContent = st.muted ? "muted" : st.voice_engine ? "speaking" : "text only";
+    setDot($("voiceDot"), st.muted ? "warn" : st.voice_engine ? "ok" : "bad");
+
+    // detections
+    const ds = st.detections || [];
+    $("dets").innerHTML = ds.length ? ds.slice().sort((a, b) => b.conf - a.conf).map(d =>
+      `<tr><td class="${d.ignored ? "ign" : ""}">${esc(d.name)}${d.ignored ? " (ignored)" : ""}</td><td>${d.conf.toFixed(2)}</td>
+       <td>${zoneOf(d, st.limits.zones)}</td><td>${Math.round((d.y2 - d.y1) * 100)}%</td></tr>`).join("")
+      : `<tr><td colspan="4" class="ign">none</td></tr>`;
+
+    // counts
+    const c = st.counts || {};
+    $("counts").innerHTML = `<span class="pill">frames <b>${st.frames || 0}</b></span>` +
+      ["FORWARD", "LEFT", "RIGHT", "STOP"].map(k => `<span class="pill">${k} <b>${c[k] || 0}</b></span>`).join("");
+
+    // log
+    const log = st.log || [];
+    const el = $("log"), atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+    el.innerHTML = log.map(l => `<li class="${l.level}"><span class="t">${clock(l.t)}</span><span>${esc(l.src)}</span><span>${esc(l.msg)}</span></li>`).join("");
+    if (atBottom) el.scrollTop = el.scrollHeight;
+
+    drawChart(st);
+  }
+
+  function drawChart(st) {
+    const cv = $("chart"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const L = 34, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
+    const x = t => L + (1 + t / 60) * pw, y = d => T + ph - Math.min(d, MAX_CM) / MAX_CM * ph;
+    g.font = "11px system-ui"; g.fillStyle = css("--muted"); g.strokeStyle = css("--line"); g.lineWidth = 1;
+    [0, 100, 200, 300].forEach(v => { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(w - R, y(v)); g.stroke(); g.fillText(v, 4, y(v) + 4); });
+    [-60, -45, -30, -15, 0].forEach(t => g.fillText(t === 0 ? "now" : t + " s", x(t) - 10, h - 4));
+    [[st.limits.stop_cm, "--stop"], [st.limits.warn_cm, "--warn"]].forEach(([v, c]) => {
+      g.setLineDash([4, 4]); g.strokeStyle = css(c); g.beginPath(); g.moveTo(L, y(v)); g.lineTo(w - R, y(v)); g.stroke(); g.setLineDash([]); });
+    g.strokeStyle = css("--blue"); g.lineWidth = 2; g.beginPath();
+    let pen = false;
+    (st.history || []).forEach(([t, d]) => {
+      if (t < -60) return;
+      if (d == null) { pen = false; return; }
+      pen ? g.lineTo(x(t), y(d)) : g.moveTo(x(t), y(d)); pen = true;
+    });
+    g.stroke();
+  }
+
+  // live updates
+  function connect() {
+    const es = new EventSource("/events");
+    es.onmessage = e => { try { render(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    es.onerror = () => {
+      $("mode").innerHTML = '<span class="dot bad"></span><span>app not running</span>';
+      es.close(); setTimeout(connect, 2000);
+    };
+  }
+  function startVideo() { $("video").src = "/video?t=" + Date.now(); }
+  $("video").onerror = () => { if (!videoPaused) setTimeout(startVideo, 2000); };
+
+  $("muteBtn").onclick = () => fetch("/api/mute", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({mute: !(S && S.muted)})});
+  $("sayBtn").onclick = () => fetch("/api/say", {method: "POST", body: "{}"});
+  $("videoBtn").onclick = () => {
+    videoPaused = !videoPaused;
+    $("videoBtn").setAttribute("aria-pressed", videoPaused); $("videoBtn").textContent = videoPaused ? "Resume video" : "Pause video";
+    if (videoPaused) $("video").removeAttribute("src"); else startVideo();
+  };
+  window.addEventListener("resize", () => S && drawChart(S));
+  startVideo(); connect();
+})();
+</script>
+</body>
+</html>
