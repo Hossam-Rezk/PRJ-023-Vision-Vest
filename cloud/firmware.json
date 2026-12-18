@@ -1,6 +1,6 @@
 {
   "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
-  "commit": "83bc2c74707ae6d60d4d3e10d409fd3c264c26e3",
+  "commit": "0c2d64aa31c7eb79093922cb0cb263c9d3411ec3",
   "pico": {
     "version": "1.1",
     "files": [
@@ -130,6 +130,55 @@
       "src": "cloud/public/voice/READY.mp3",
       "size": 8847,
       "sha256": "a5e271717afc74a5049dbd73cc9c850f80c4c68290e54be543d6980b341cb029"
+    },
+    {
+      "dst": "index.html",
+      "site": true,
+      "src": "cloud/public/index.html",
+      "size": 14049,
+      "sha256": "e30c2ee86cbd3c8fe25455ad8d6c7a65d2742394d7b7fbd8b9d0fb38f3f3d0e2"
+    },
+    {
+      "dst": "app.js",
+      "site": true,
+      "src": "cloud/public/app.js",
+      "size": 25650,
+      "sha256": "c454133e7f0bc312f87160af23cbd23c7af6f0f3c275f123f3b8790bc767f302"
+    },
+    {
+      "dst": "nav.js",
+      "site": true,
+      "src": "cloud/public/nav.js",
+      "size": 6555,
+      "sha256": "5bc2d6fccf9cd000b5b61e2d5dd9e2ef34f4bce0d389baf8495bb83db21bc44a"
+    },
+    {
+      "dst": "voice.js",
+      "site": true,
+      "src": "cloud/public/voice.js",
+      "size": 6299,
+      "sha256": "0910b09f5b6d383105c3c4774aa10220177c6e57edd98be4d34c99eafaef37b4"
+    },
+    {
+      "dst": "setup.html",
+      "site": true,
+      "src": "cloud/public/setup.html",
+      "size": 9674,
+      "sha256": "fef69897ec0f94062f2f521017bc49d7c4ad1958315592a51f6757d733263af2"
+    },
+    {
+      "dst": "setup.js",
+      "site": true,
+      "src": "cloud/public/setup.js",
+      "size": 14212,
+      "sha256": "a828f644d384188b278e8ca86f17a73484f146c2e0bf6ac081b0679a013875fc"
+    },
+    {
+      "dst": "mpy.js",
+      "site": true,
+      "src": "cloud/public/mpy.js",
+      "size": 6949,
+      "sha256": "36bb53eba429dc5ef4ab6cec0d563abd700b3474f779cfa456fc821aab13fec0"
     }
   ],
   "micropython": {
