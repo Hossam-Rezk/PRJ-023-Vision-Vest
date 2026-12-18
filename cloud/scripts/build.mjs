@@ -5,6 +5,7 @@
 //   public/firmware/            the Pico and camera firmware the setup page installs (listed in firmware.json),
 //                               and MicroPython for the Pico 2 W; manifest.json describes them for the page
 //   public/voice/*.mp3          the dashboard's voice clips (in git; downloaded at the pinned commit if missing)
+//   public/*.html, *.js         the pages: used as they are when present, else downloaded at the pinned commit
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -61,15 +62,15 @@ async function place(src, dst, want, url) {
   if (sha(buf) !== want) throw new Error(src + ": sha256 mismatch");
   mkdirSync(dirname(dst), { recursive: true });
   writeFileSync(dst, buf);
-  console.log("[OK] firmware/" + dst.slice(FWDIR.length + 1) + " (" + from + ")");
+  console.log("[OK] " + dst.slice(join(ROOT, "public").length + 1) + " (" + from + ")");
 }
 const raw = src => `https://raw.githubusercontent.com/${FW.repo}/${FW.commit}/${src}`;
 for (const f of FW.pico.files) await place(f.src, join(FWDIR, "pico", f.name), f.sha256, raw(f.src));
 for (const p of FW.esp32cam.parts) await place(p.src, join(FWDIR, "esp32cam", p.name), p.sha256, raw(p.src));
 for (const a of FW.assets || []) {
   const dst = join(ROOT, "public", a.dst);
-  if (existsSync(dst) && sha(readFileSync(dst)) === a.sha256) { console.log("[OK] " + a.dst + " (repo)"); continue; }
-  await place(a.src, dst, a.sha256, raw(a.src));
+  if (existsSync(dst) && (a.site || sha(readFileSync(dst)) === a.sha256)) { console.log("[OK] " + a.dst + " (repo)"); continue; }
+  await place(a.src, dst, a.sha256, raw(a.src));     // not uploaded: the copy at the pinned commit
 }
 try {
   await place("-", join(FWDIR, "micropython-pico2w.uf2"), FW.micropython.sha256, FW.micropython.url);
