@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision Vest Setup</title>
+<meta name="description" content="Set up the Vision Vest from the browser: install the Pico and the camera over USB and enter the Wi-Fi.">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c232c; --line: #2a323d;
+    --text: #e6edf3; --muted: #8b96a5; --blue: #4ea1ff;
+    --stop: #ff4d4f; --warn: #ffb020; --go: #3fb950; --off: #6e7681;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6f9; --panel: #ffffff; --panel2: #f0f3f7; --line: #d8dee6;
+      --text: #1b2430; --muted: #5d6b7c; --blue: #1f6fd1;
+      --stop: #d92d2f; --warn: #b7790b; --go: #1f8a3a; --off: #8a94a0;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 18px; margin: 0; color: var(--blue); }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header a { color: var(--blue); margin-left: auto; font-size: 14px; }
+  main { max-width: 860px; margin: 0 auto; padding: 18px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 4px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+  .card h2 .n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 14px; flex: none; }
+  .card h2 .state { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .card h2 .state.ok { color: var(--go); } .card h2 .state.bad { color: var(--stop); } .card h2 .state.busy { color: var(--warn); }
+  .card p, .card li { color: var(--muted); }
+  .card ol { margin: 6px 0; padding-left: 20px; } .card li { margin: 3px 0; }
+  .card b, .card strong { color: var(--text); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password] { width: 100%; font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button { font: inherit; font-size: 14px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 12px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
+  .log { font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .log:empty { display: none; }
+  .note { border-left: 3px solid var(--warn); padding: 8px 12px; background: var(--panel2); border-radius: 0 8px 8px 0; margin-top: 10px; }
+  .note.bad { border-color: var(--stop); }
+  .note p { margin: 4px 0; }
+  .checks { list-style: none; padding: 0; margin: 10px 0 0; }
+  .checks li { display: flex; gap: 8px; align-items: center; color: var(--text); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--off); flex: none; }
+  .dot.ok { background: var(--go); } .dot.bad { background: var(--stop); } .dot.busy { background: var(--warn); }
+  .link { font-size: 18px; font-weight: 600; word-break: break-all; color: var(--blue); }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vision Vest</h1>
+  <span class="sub">Set up &middot; one time, from a computer</span>
+  <a href="/" id="dashTop">Open the dashboard &rarr;</a>
+</header>
+
+<main>
+  <div class="note bad" id="noSerial" hidden>
+    <p><strong>This browser cannot talk to USB devices.</strong> Open this page in <b>Chrome</b> or <b>Edge</b> on a
+      Windows, Mac, Linux or ChromeOS computer. (Phones cannot install the vest; they only open the dashboard.)</p>
+  </div>
+
+  <section class="card">
+    <h2><span class="n">1</span> Wi-Fi and vest name <span class="state" id="s1"></span></h2>
+    <p>The vest joins this Wi-Fi and sends to this website. It must be <b>2.4 GHz</b> and have <b>internet</b>.
+      A phone hotspot is fine (iPhone: turn on "Maximize Compatibility").</p>
+    <div class="grid">
+      <div><label for="ssid">Wi-Fi name (exactly, capitals matter)</label><input type="text" id="ssid" autocomplete="off" spellcheck="false"></div>
+      <div><label for="pass">Wi-Fi password</label><input type="password" id="pass" autocomplete="off"></div>
+      <div><label for="vest">Vest ID (letters, digits, - or _)</label><input type="text" id="vest" autocomplete="off" spellcheck="false"></div>
+      <div><label for="cloud">Website the vest sends to</label><input type="text" id="cloud" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="row"><label style="margin:0"><input type="checkbox" id="showPass"> show password</label></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">2</span> The Pico (distance sensor and buzzer) <span class="state" id="s2"></span></h2>
+    <ol>
+      <li>Pull the power link apart (P4 off P5) so the battery is off. Plug the Pico into this computer with USB.</li>
+      <li>Click <b>Install on the Pico</b> and choose the Pico in the list (<i>Board in FS mode</i> or <i>Pico</i>).</li>
+    </ol>
+    <div class="row">
+      <button class="primary" id="picoBtn">Install on the Pico</button>
+      <button id="picoMpyBtn">The Pico is new (no MicroPython yet)</button>
+    </div>
+    <div class="note" id="mpyBox" hidden>
+      <p><strong>Put MicroPython on the Pico (only once, for a new Pico):</strong></p>
+      <ol>
+        <li>Unplug the Pico. Hold its <b>BOOTSEL</b> button, plug it in, then let go. A drive called <b>RP2350</b> appears.</li>
+        <li>Click <b>Save MicroPython to the Pico</b> and save the file <b>onto the RP2350 drive</b>.
+          The drive disappears by itself when it is done: that is normal.</li>
+        <li>Wait 5 seconds, then click <b>Install on the Pico</b> above.</li>
+      </ol>
+      <div class="row"><button class="primary" id="mpySaveBtn">Save MicroPython to the Pico</button>
+        <a id="mpyLink" href="/firmware/micropython-pico2w.uf2" download="micropython-pico2w.uf2" hidden>download the file instead</a></div>
+    </div>
+    <div class="bar" id="picoBarWrap" hidden><i id="picoBar"></i></div>
+    <ul class="checks" id="picoChecks" hidden>
+      <li><span class="dot" id="pc1"></span>firmware copied and checked</li>
+      <li><span class="dot" id="pc2"></span>Pico joined the Wi-Fi</li>
+      <li><span class="dot" id="pc3"></span>Pico reached the website</li>
+    </ul>
+    <div class="log" id="picoLog"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">3</span> The camera (ESP32-S3-CAM) <span class="state" id="s3"></span></h2>
+    <ol>
+      <li>Take the camera off the vest's 5 V wires. Put it on its <b>programmer base board</b> and plug that into this computer (micro-USB).</li>
+      <li>Click <b>Install on the camera</b> and choose the port (<i>USB-SERIAL CH340</i> or similar). It takes about a minute.</li>
+      <li>If it cannot connect: hold <b>IO0</b>, press and release <b>RST</b>, release <b>IO0</b>, and click again.</li>
+    </ol>
+    <div class="row">
+      <button class="primary" id="camBtn">Install on the camera</button>
+      <button id="camCfgBtn" title="The camera already has the Vision Vest firmware: only send the Wi-Fi and vest ID">Only send the Wi-Fi settings</button>
+    </div>
+    <div class="bar" id="camBarWrap" hidden><i id="camBar"></i></div>
+    <ul class="checks" id="camChecks" hidden>
+      <li><span class="dot" id="cc1"></span>firmware written</li>
+      <li><span class="dot" id="cc2"></span>Wi-Fi settings saved on the camera</li>
+      <li><span class="dot" id="cc3"></span>camera joined the Wi-Fi</li>
+      <li><span class="dot" id="cc4"></span>camera is sending pictures to the website</li>
+    </ul>
+    <div class="log" id="camLog"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">4</span> Use it</h2>
+    <p>Put the Pico and the camera back on the vest, join the power link, and switch on. On the phone that goes with the
+      vest, open this link and press <b>Start</b>. Keep the page in front with the screen on.</p>
+    <p class="link"><a id="dashLink" href="/">vision-vest.vercel.app</a></p>
+    <div class="row"><button id="copyBtn">Copy the link</button><span class="sub" id="copied"></span></div>
+    <p>The Pico's buzzer warns about obstacles even without Wi-Fi or the phone.
+      <strong>The vest is an aid, not a replacement for a white cane.</strong></p>
+  </section>
+</main>
+<script type="module" src="/setup.js"></script>
+</body>
+</html>

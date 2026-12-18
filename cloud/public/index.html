@@ -148,12 +148,14 @@
   <button id="muteBtn" aria-pressed="false" title="Turn the voice off or on">Voice on</button>
   <button id="sayBtn" title="Speak a test phrase">Test voice</button>
   <button id="videoBtn" aria-pressed="false" title="Pause the AI and the picture">Pause video</button>
+  <a href="/setup.html" id="setupLink" style="color:var(--blue);font-size:13px" title="Install the Pico and the camera over USB (one time, from a computer)">Set up the vest</a>
 </header>
 
 <div class="start" id="start">
   <div class="card">
     <h2>Vision Vest</h2>
     <p>Press start to load the YOLO11n model and switch on the voice.</p>
+    <p class="hint">First time? <a href="/setup.html" style="color:var(--blue)">Set up the vest</a> from a computer (Chrome or Edge, USB cable).</p>
     <button id="startBtn">Start</button>
     <p class="hint" id="startHint">Model: YOLO11n (COCO, 80 classes), runs in this browser.</p>
   </div>
@@ -227,7 +229,7 @@
       <h2>Event log</h2>
       <ul class="log" id="log"></ul>
       <p class="hint">Devices send to <code id="apiBase">/api</code>: the Pico posts to <code>/api/pico?vest=ID</code>,
-        the camera to <code>/api/cam?vest=ID</code>. Set <code>CLOUD_URL</code> and <code>VEST_ID</code> with <code>setup.bat wifi</code>.</p>
+        the camera to <code>/api/cam?vest=ID</code>. Set the Wi-Fi and the vest ID on the <a href="/setup.html" style="color:var(--blue)">setup page</a>.</p>
     </section>
   </div>
 </main>

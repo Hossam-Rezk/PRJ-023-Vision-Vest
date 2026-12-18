@@ -1,6 +1,9 @@
 // build.mjs - runs on Vercel (and locally): puts the browser AI runtime and the YOLO11n weights into public/.
 //   public/ort/                 onnxruntime-web (WebAssembly), copied from node_modules
 //   public/models/yolo11n.onnx  YOLO11n weights (in git; downloaded from the Ultralytics release if missing)
+//   public/vendor/esptool.js    esptool-js (flashes the camera from the setup page)
+//   public/firmware/            the Pico and camera firmware the setup page installs (listed in firmware.json),
+//                               and MicroPython for the Pico 2 W; manifest.json describes them for the page
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,3 +37,45 @@ if (existsSync(MODEL) && sha(readFileSync(MODEL)) === MODEL_SHA256) {
   writeFileSync(MODEL, buf);
   console.log("[OK] models/yolo11n.onnx downloaded (" + buf.length + " bytes)");
 }
+
+// 3. esptool-js for the setup page
+mkdirSync(join(ROOT, "public/vendor"), { recursive: true });
+copyFileSync(join(ROOT, "node_modules/esptool-js/bundle.js"), join(ROOT, "public/vendor/esptool.js"));
+console.log("[OK] vendor/esptool.js");
+
+// 4. device firmware: from the repository next to cloud/, else from GitHub at the pinned commit; SHA-256 checked
+const FW = JSON.parse(readFileSync(join(ROOT, "firmware.json"), "utf8"));
+const FWDIR = join(ROOT, "public/firmware");
+async function place(src, dst, want, url) {
+  const local = join(ROOT, "..", src);
+  let buf = existsSync(local) ? readFileSync(local) : null;
+  let from = "repo";
+  if (!buf || sha(buf) !== want) {
+    if (buf) console.log("  " + src + " in the repo differs from firmware.json: using the pinned copy");
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(src + ": download failed, HTTP " + r.status + " " + url);
+    buf = Buffer.from(await r.arrayBuffer());
+    from = "download";
+  }
+  if (sha(buf) !== want) throw new Error(src + ": sha256 mismatch");
+  mkdirSync(dirname(dst), { recursive: true });
+  writeFileSync(dst, buf);
+  console.log("[OK] firmware/" + dst.slice(FWDIR.length + 1) + " (" + from + ")");
+}
+const raw = src => `https://raw.githubusercontent.com/${FW.repo}/${FW.commit}/${src}`;
+for (const f of FW.pico.files) await place(f.src, join(FWDIR, "pico", f.name), f.sha256, raw(f.src));
+for (const p of FW.esp32cam.parts) await place(p.src, join(FWDIR, "esp32cam", p.name), p.sha256, raw(p.src));
+try {
+  await place("-", join(FWDIR, "micropython-pico2w.uf2"), FW.micropython.sha256, FW.micropython.url);
+} catch (e) {
+  if (process.env.VERCEL) throw e;              // on Vercel the setup page needs it: fail the build
+  console.log("[WARN] MicroPython not downloaded (" + (e.cause ? e.cause.code : e.message) + "): local build only, the setup page's 'new Pico' button will not work here");
+}
+writeFileSync(join(FWDIR, "manifest.json"), JSON.stringify({
+  pico: { version: FW.pico.version, files: FW.pico.files.map(({ name, size, sha256 }) => ({ name, size, sha256 })) },
+  esp32cam: { version: FW.esp32cam.version, chip: FW.esp32cam.chip,
+              parts: FW.esp32cam.parts.map(({ name, offset, size, sha256 }) => ({ name, offset, size, sha256 })) },
+  micropython: { version: FW.micropython.version, file: "micropython-pico2w.uf2", size: FW.micropython.size, sha256: FW.micropython.sha256 },
+  commit: FW.commit,
+}, null, 2));
+console.log("[OK] firmware/manifest.json");

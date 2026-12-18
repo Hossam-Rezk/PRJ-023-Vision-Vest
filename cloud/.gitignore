@@ -1,4 +1,7 @@
-node_modules/
-public/ort/
 .vercel/
+node_modules/
+public/firmware/
+public/ort/
+public/vendor/
 test/dashboard.png
+test/setup.png

@@ -1,0 +1,85 @@
+{
+  "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
+  "commit": "8fbf9688cb9cc0113549df05e031ac3fd53123c7",
+  "pico": {
+    "version": "1.1",
+    "files": [
+      {
+        "name": "config.py",
+        "src": "pico/config.py",
+        "size": 5316,
+        "sha256": "869ef546681582c85c9e486da4c60215007da226819d7b1e6baed21a26f6e774"
+      },
+      {
+        "name": "sensors.py",
+        "src": "pico/sensors.py",
+        "size": 4319,
+        "sha256": "f3d2726dea004b7d6470e2226c98f7da654a883918c9ad224f6a2b67bd691fb3"
+      },
+      {
+        "name": "alerts.py",
+        "src": "pico/alerts.py",
+        "size": 3849,
+        "sha256": "e08c7ed4751af608778f84de64cd514d0543018784734578c4b087045dd97fed"
+      },
+      {
+        "name": "cloud.py",
+        "src": "pico/cloud.py",
+        "size": 11402,
+        "sha256": "d2e366348f52edd0ca320bbf40a179c282935888df02032ca8543bda98434d20"
+      },
+      {
+        "name": "net.py",
+        "src": "pico/net.py",
+        "size": 7789,
+        "sha256": "c3ab29fe2b93c03efe573a5972a1425b27732e0bf124537b734389f32cb6b55a"
+      },
+      {
+        "name": "main.py",
+        "src": "pico/main.py",
+        "size": 5872,
+        "sha256": "0748b409131b936be3c1ca2255279b62a88db2b1d4413c91ab073b645679342a"
+      }
+    ]
+  },
+  "esp32cam": {
+    "version": "1.2",
+    "chip": "ESP32-S3",
+    "parts": [
+      {
+        "name": "bootloader.bin",
+        "offset": 0,
+        "src": "esp32cam/firmware/bootloader.bin",
+        "size": 20096,
+        "sha256": "57be7946f0ada18ae40cb1fa1e6794ac903bd97ccc0de06e0291fd2a93431e84"
+      },
+      {
+        "name": "partitions.bin",
+        "offset": 32768,
+        "src": "esp32cam/firmware/partitions.bin",
+        "size": 3072,
+        "sha256": "aaae2888c5a6a348004b5b436f47abb25ae32e72d9003902955a998eda723edd"
+      },
+      {
+        "name": "boot_app0.bin",
+        "offset": 57344,
+        "src": "esp32cam/firmware/boot_app0.bin",
+        "size": 8192,
+        "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+      },
+      {
+        "name": "app.bin",
+        "offset": 65536,
+        "src": "esp32cam/firmware/app.bin",
+        "size": 1259040,
+        "sha256": "e165857a6ebad5e04e866a08ba3c0c08b9e4e41ef6b03794ddd53d707c93120b"
+      }
+    ]
+  },
+  "micropython": {
+    "version": "1.29.0",
+    "url": "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
+    "size": 1774080,
+    "sha256": "c49c7ed93eb7eeaaa78436b17bd4329e5d4ccbaebc1e79503ad75e0a29c4530e"
+  }
+}
