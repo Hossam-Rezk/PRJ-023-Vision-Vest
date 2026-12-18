@@ -6,6 +6,9 @@
 //   POST /api/cam?vest=ID    image/jpeg body            one camera frame (query: fps, rssi, sensor, ...)
 //   POST /api/cam?vest=ID    JSON {"packets": [...]}   cam_hello / error packets
 //   GET  /api/state?vest=ID&frame=N                     everything the dashboard needs (frame if newer than N)
+//
+// The Runtime Cache is not strictly consistent between function instances, so a read-modify-write can
+// now and then lose a history point. The dashboard therefore also keeps its own history (by packet seq).
 import { getCache } from "@vercel/functions";
 
 export const VERSION = "1.0";
@@ -76,7 +79,7 @@ export async function picoPost(request) {
     if (p.type === "dist") {
       rec.dist = { ...v, ok: p.ok || {}, seq: p.seq, ts: p.ts };
       rec.dist_t = now;
-      rec.history.push([now, v.dist_cm == null || (p.ok && p.ok.ultrasonic === false) ? null : Number(v.dist_cm)]);
+      rec.history.push([now, v.dist_cm == null || (p.ok && p.ok.ultrasonic === false) ? null : Number(v.dist_cm), p.seq]);
     } else if (p.type === "hb") {
       rec.hb = { ...v, ok: p.ok || {} };
       rec.hb_t = now;

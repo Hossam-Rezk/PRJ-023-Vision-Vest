@@ -31,7 +31,7 @@ const app = {
   filter: new CommandFilter(), lastCmd: null, decision: null, cmd: null,
   counts: { FORWARD: 0, LEFT: 0, RIGHT: 0, STOP: 0 }, frames: 0,
   localLog: [], said: {}, lostSaid: { pico: false, cam: false },
-  video: null, stream: null,
+  video: null, stream: null, hist: new Map(),
 };
 
 function logLocal(level, src, msg) {
@@ -110,6 +110,7 @@ async function poll() {
         if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
         app.serverSkew = j.now - Date.now();
         app.cloud = j; app.cloudT = Date.now(); app.cloudOk = true; app.cloudErr = "";
+        mergeHistory(j);
         if (j.frame && source === "vest" && j.frame.seq !== app.frameSeq) await takeFrame(j.frame);
       } catch (e) {
         app.cloudOk = false; app.cloudErr = e.message;
@@ -360,14 +361,23 @@ function render(s = sensors()) {
   drawChart(s);
 }
 
+// The dashboard keeps its own 70 s of distance history: every point it ever saw, keyed by packet seq.
+function mergeHistory(j) {
+  const h = j.pico && j.pico.history;
+  if (!h) return;
+  for (const [t, d, seq] of h) app.hist.set(seq != null ? seq + ":" + Math.round(t / 60000) : "t" + t, [t, d]);
+  const cut = j.now - 70000;
+  for (const [k, v] of app.hist) if (v[0] < cut) app.hist.delete(k);
+}
+
 function distHistory() {
   if (source === "demo") {
     app._demoHist = (app._demoHist || []).filter(h => performance.now() - h[0] < 60000);
     app._demoHist.push([performance.now(), demoNow().dist]);
     return app._demoHist.map(([t, d]) => [(t - performance.now()) / 1000, d]);
   }
-  const p = app.cloud && app.cloud.pico, now = Date.now() + app.serverSkew;
-  return p && p.history ? p.history.map(([t, d]) => [(t - now) / 1000, d]) : [];
+  const now = Date.now() + app.serverSkew;
+  return [...app.hist.values()].sort((a, b) => a[0] - b[0]).map(([t, d]) => [(t - now) / 1000, d]);
 }
 
 function drawChart() {
@@ -416,7 +426,7 @@ $("vestId").onchange = e => {
   if (!VEST_RE.test(v)) { e.target.value = vest; alert("Vest ID: 3-40 letters, digits, - or _"); return; }
   vest = v; localStorage.setItem("vv.vest", v);
   const u = new URL(location.href); u.searchParams.set("vest", v); history.replaceState(null, "", u);
-  app.cloud = null; app.frameSeq = 0; app.frameBitmap = null; app.t0 = performance.now(); app.lostSaid = { pico: false, cam: false };
+  app.cloud = null; app.hist.clear(); app.frameSeq = 0; app.frameBitmap = null; app.t0 = performance.now(); app.lostSaid = { pico: false, cam: false };
 };
 $("muteBtn").onclick = () => { app.muted = !app.muted; localStorage.setItem("vv.muted", app.muted ? "1" : "0"); if (app.muted && synth) synth.cancel(); render(); };
 $("sayBtn").onclick = () => say("READY", null, true);
