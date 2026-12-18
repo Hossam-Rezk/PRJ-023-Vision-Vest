@@ -2,6 +2,7 @@
 //   picture (vest camera via the cloud, this device's camera, or a demo) -> YOLO11n -> zones
 //   + the Pico's ultrasonic distance (via the cloud) -> navigation rules (nav.js) -> spoken command.
 import { S, ZONES, decide, CommandFilter, decodeYolo, COCO } from "./nav.js";
+import { Voice } from "./voice.js";
 
 const $ = id => document.getElementById(id);
 const MAX_CM = 300;
@@ -40,25 +41,21 @@ function logLocal(level, src, msg) {
 }
 
 // ------------------------------------------------------------------------------------------- voice
-const synth = window.speechSynthesis;
-function pickVoice() {
-  const vs = synth ? synth.getVoices() : [];
-  return vs.find(v => /^en(-|_)/i.test(v.lang) && v.localService) || vs.find(v => /^en/i.test(v.lang)) || null;
-}
+// voice.js plays recorded clips (works everywhere) or the device's own speech voice (if it really speaks).
+const voice = new Voice((level, src, msg) => logLocal(level, src, msg));
 function say(key, text, force = false) {
   const now = performance.now() / 1000;
   const cool = S.COOLDOWN_S[key] ?? 3;
   if (!force && now - (app.said[key] || -1e9) < cool) return false;
   app.said[key] = now;
   text = text || S.PHRASES[key] || key;
-  if (app.muted || !synth) return true;
-  if (key === "STOP") synth.cancel();                       // urgent: drop anything still waiting
-  const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice(); if (v) u.voice = v;
-  u.rate = 1.15; u.volume = 1;
-  synth.speak(u);
+  if (app.muted) return true;
+  voice.say(key, text, key === "STOP");             // STOP is urgent: it cuts off anything else
   return true;
 }
+// a tap anywhere also wakes the sound up again (phones suspend it in the background)
+addEventListener("pointerdown", () => { if (voice.ctx && voice.ctx.state !== "running") voice.ctx.resume().catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && voice.ctx) voice.ctx.resume().catch(() => {}); });
 
 // ------------------------------------------------------------------------------------------- YOLO11n
 async function loadModel() {
@@ -260,7 +257,7 @@ function tick() {
     if (s.distFresh && app.lostSaid.pico) { app.lostSaid.pico = false; logLocal("INFO", "app", "Pico back"); }
     if (!s.camFresh && !app.lostSaid.cam && !app.paused) { say("CAMERA_LOST"); app.lostSaid.cam = true; logLocal("WARNING", "app", "no video from the camera"); }
     if (s.camFresh && app.lostSaid.cam) { app.lostSaid.cam = false; logLocal("INFO", "app", "camera back"); }
-    if (s.distFresh && !s.distOk) say("SENSOR_LOST", "Distance sensor fault.");
+    if (s.distFresh && !s.distOk) say("SENSOR_FAULT");
   }
   if (s.battState === "low" || s.battState === "critical") say("BATTERY_LOW");
 
@@ -296,7 +293,7 @@ function render(s = sensors()) {
   $("mode").innerHTML = `<span class="dot ${source === "demo" ? "warn" : app.cloudOk ? "ok" : "bad"}"></span><span>${esc(modeTxt)}</span>`;
   $("uptime").textContent = fmtTime((performance.now() - app.t0) / 1000);
   $("muteBtn").setAttribute("aria-pressed", app.muted ? "true" : "false");
-  $("muteBtn").textContent = app.muted ? "Voice off" : "Voice on";
+  $("muteBtn").textContent = app.muted ? "Unmute voice" : "Mute voice";   // says what a tap does
 
   const cmd = app.cmd;
   $("command").className = "command " + (cmd || "");
@@ -337,8 +334,9 @@ function render(s = sensors()) {
     $("battBar").style.width = Math.max(0, Math.min(100, (s.batt - 3.2) / (4.2 - 3.2) * 100)) + "%";
     $("battBar").style.background = s.battState === "ok" ? css("--go") : s.battState === "low" ? css("--warn") : css("--stop");
   } else { $("batt").textContent = "--"; $("battBar").style.width = "0"; }
-  $("voice").textContent = !synth ? "not supported" : app.muted ? "muted" : app.started ? "speaking" : "press Start";
-  setDot($("voiceDot"), !synth ? "bad" : app.muted ? "warn" : app.started ? "ok" : "");
+  const vs = voice.status();
+  $("voice").textContent = app.muted ? "muted" : vs.text;
+  setDot($("voiceDot"), app.muted ? "warn" : vs.cls);
   $("net").textContent = app.cloudOk ? "connected" : app.cloudErr ? "error: " + app.cloudErr : "--";
   setDot($("netDot"), app.cloudOk ? "ok" : app.cloudErr ? "bad" : "");
   $("rssi").textContent = s.rssi != null ? s.rssi + " dBm" + (s.uptime != null ? " · up " + fmtTime(s.uptime) : "") : "--";
@@ -428,8 +426,19 @@ $("vestId").onchange = e => {
   const u = new URL(location.href); u.searchParams.set("vest", v); history.replaceState(null, "", u);
   app.cloud = null; app.hist.clear(); app.frameSeq = 0; app.frameBitmap = null; app.t0 = performance.now(); app.lostSaid = { pico: false, cam: false };
 };
-$("muteBtn").onclick = () => { app.muted = !app.muted; localStorage.setItem("vv.muted", app.muted ? "1" : "0"); if (app.muted && synth) synth.cancel(); render(); };
-$("sayBtn").onclick = () => say("READY", null, true);
+$("muteBtn").onclick = () => {
+  app.muted = !app.muted; localStorage.setItem("vv.muted", app.muted ? "1" : "0");
+  if (app.muted) voice.stop(); else voice.unlock();
+  render();
+};
+$("sayBtn").onclick = () => {
+  voice.unlock();                                    // inside the tap: allowed to start sound
+  if (app.muted) { app.muted = false; localStorage.setItem("vv.muted", "0"); }
+  voice.loading.then(() => say("READY", null, true));
+  render();
+};
+$("voiceMode").value = voice.mode;
+$("voiceMode").onchange = e => { voice.setMode(e.target.value); voice.unlock(); voice.loading.then(() => say("READY", null, true)); render(); };
 $("videoBtn").onclick = () => {
   app.paused = !app.paused;
   $("videoBtn").setAttribute("aria-pressed", app.paused); $("videoBtn").textContent = app.paused ? "Resume video" : "Pause video";
@@ -437,16 +446,17 @@ $("videoBtn").onclick = () => {
 };
 $("startBtn").onclick = async () => {
   $("startBtn").disabled = true; $("startHint").textContent = "Loading the YOLO11n model (11 MB) …";
-  if (synth) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); }   // unlock audio (iOS)
-  await loadModel();
+  const voiceReady = voice.unlock();                 // must happen inside the tap, before any await
+  await Promise.all([loadModel(), voiceReady]);
   app.started = true; $("start").hidden = true;
   await useSource(source);
   say("READY");
   logLocal("INFO", "app", `started · vest ${vest} · source ${source}`);
 };
-if (synth) synth.onvoiceschanged = () => {};
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
 window.addEventListener("resize", () => drawChart());
 if (params.get("autostart") === "1") $("startBtn").click();
 
 setLimits(); render(); poll(); aiLoop();
 window.__vv = app;     // for tests and debugging
+window.__voice = voice;

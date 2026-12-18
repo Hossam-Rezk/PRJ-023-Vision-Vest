@@ -72,6 +72,12 @@ Picture sources on the dashboard (top right): **Vest camera** (the ESP32 through
 **This device's camera** (the phone's own camera, with the Pico distance), **Demo** (no hardware).
 The first start downloads the 11 MB model; after that it is cached.
 
+**Voice.** The dashboard speaks with its own recorded voice (`cloud/public/voice/*.mp3`, made by
+`cloud/scripts/make_voice.sh`), so it works in every browser, also where the device has no speech voice
+installed. **Device voice** (top right) uses the phone's or computer's own voice instead and switches back by
+itself if that stays silent. Sound starts after the tap on **Start**; if a phone blocks it later, tap **Test voice**.
+On an iPhone it also plays with the silent switch on.
+
 How it fits with the rest:
 - The **buzzer** still runs on the Pico alone. It does not need Wi-Fi, the cloud or the page.
 - The **laptop** (`start.bat`) still works on the same Wi-Fi as before. The Pico sends UDP to the laptop and
@@ -104,6 +110,8 @@ Tests for the cloud part:
   a stand-in that speaks MicroPython's raw REPL protocol (9 checks).
 - `cd cloud && node scripts/test_setup.mjs https://vision-vest.vercel.app`: the setup page in Chromium with fake
   USB devices: installs the Pico, sends the camera's Wi-Fi settings, checks the files and settings (11 checks).
+- `cd cloud && node scripts/test_voice.mjs https://vision-vest.vercel.app`: after a tap on Start the clips load,
+  sound runs, the demo walk speaks every command, mute works, a silent device voice falls back (13 checks).
 - `cd cloud && node scripts/test_browser.mjs https://vision-vest.vercel.app`: a fake Pico and camera
   (`scripts/sim_devices.mjs`) send to the site, and Chromium checks YOLO, distance and command (needs Playwright).
 
@@ -275,7 +283,7 @@ Each test prints PASS or FAIL. Stop `start.bat` before you run `link_test` or `s
 |---|---|
 | Dashboard says "Pico: never seen" | The vest ID in the page must match `VEST_ID` (`setup.bat wifi`). The Wi-Fi needs internet. On the Pico console (Thonny) look for `Cloud:` lines. |
 | Dashboard: "Waiting for the vest camera" | Check the camera LED is green and its serial console shows `Cloud:` without upload errors. Run `setup.bat esp32` after `setup.bat wifi`. |
-| The phone stops speaking | Keep the dashboard page in front with the screen on, and press **Test voice** once. |
+| No sound on the dashboard | Tap **Test voice**. Check the button reads **Mute voice** (not *Unmute voice*) and the phone's media volume is up. Keep the page in front with the screen on. |
 | The window says `pico: waiting` | The Pico and the laptop must be on the same Wi-Fi. Run `setup.bat firewall`. If the Pico LED blinks fast, run `setup.bat wifi` then `setup.bat pico`. |
 | Setup page: "This browser cannot talk to USB devices" | Use Chrome or Edge on a computer. Safari, Firefox and phones cannot install the vest. |
 | Setup page: the Pico is not in the list | Use a data USB cable (not charge-only). A new Pico needs MicroPython first (**The Pico is new**). Close Thonny. |

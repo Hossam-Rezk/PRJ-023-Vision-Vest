@@ -1,5 +1,6 @@
 // nav.js - the same navigation rules as laptop/navigator.py and laptop/settings.py, for the browser.
 // tests: node scripts/test_nav.mjs (runs the 17 cases of tests/logic_test.py)
+// PHRASES are also recorded as public/voice/<KEY>.mp3 (scripts/make_voice.sh): change both together.
 export const S = {
   ZONE_SPLIT: [1 / 3, 2 / 3],
   ZONE_MIN_OVERLAP: 0.30,
@@ -13,11 +14,11 @@ export const S = {
   YOLO_IOU: 0.7,
   IGNORE_CLASSES: new Set(["tv", "clock", "kite", "frisbee", "sports ball", "cell phone", "remote", "mouse",
     "keyboard", "book", "scissors", "toothbrush", "hair drier", "airplane", "bird"]),
-  COOLDOWN_S: { STOP: 2, LEFT: 3, RIGHT: 3, FORWARD: 8, SENSOR_LOST: 20, CAMERA_LOST: 20, BATTERY_LOW: 120, READY: 9999 },
+  COOLDOWN_S: { STOP: 2, LEFT: 3, RIGHT: 3, FORWARD: 8, SENSOR_LOST: 20, SENSOR_FAULT: 20, CAMERA_LOST: 20, BATTERY_LOW: 120, READY: 9999 },
   SPEAK_FORWARD: true,
   PHRASES: {
     STOP: "Stop. Obstacle ahead.", LEFT: "Obstacle ahead. Go left.", RIGHT: "Obstacle ahead. Go right.",
-    FORWARD: "Path clear.", SENSOR_LOST: "Distance sensor lost.", CAMERA_LOST: "Camera lost.",
+    FORWARD: "Path clear.", SENSOR_LOST: "Distance sensor lost.", SENSOR_FAULT: "Distance sensor fault.", CAMERA_LOST: "Camera lost.",
     BATTERY_LOW: "Battery low. Please charge.", READY: "Vision Vest ready.",
   },
   BATTERY_LOW_V: 3.40,

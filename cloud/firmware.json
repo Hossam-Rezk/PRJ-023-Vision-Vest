@@ -1,6 +1,6 @@
 {
   "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
-  "commit": "8fbf9688cb9cc0113549df05e031ac3fd53123c7",
+  "commit": "83bc2c74707ae6d60d4d3e10d409fd3c264c26e3",
   "pico": {
     "version": "1.1",
     "files": [
@@ -76,6 +76,62 @@
       }
     ]
   },
+  "assets": [
+    {
+      "dst": "voice/STOP.mp3",
+      "src": "cloud/public/voice/STOP.mp3",
+      "size": 12452,
+      "sha256": "de6071bab0c9bfdf09ef0cced6f782cdf2481f4efb8b5759f763b942ad5ea9a8"
+    },
+    {
+      "dst": "voice/LEFT.mp3",
+      "src": "cloud/public/voice/LEFT.mp3",
+      "size": 13549,
+      "sha256": "407b66470743a1aa546ea3a443f278fc071837334e9eb5468a3c6303cada0efc"
+    },
+    {
+      "dst": "voice/RIGHT.mp3",
+      "src": "cloud/public/voice/RIGHT.mp3",
+      "size": 13079,
+      "sha256": "04affd193468705a0ed9949963a53980164f45f827b11eb19cceefd66ccab089"
+    },
+    {
+      "dst": "voice/FORWARD.mp3",
+      "src": "cloud/public/voice/FORWARD.mp3",
+      "size": 7280,
+      "sha256": "731182e412a056727b0462c49bdeb2c7356f90f592a3cae9d7880bf2102f0ee9"
+    },
+    {
+      "dst": "voice/SENSOR_LOST.mp3",
+      "src": "cloud/public/voice/SENSOR_LOST.mp3",
+      "size": 11041,
+      "sha256": "a1dd030cebb1e21c465fbc125d7d70e14f4b85dfc123228189f23f93ced44c97"
+    },
+    {
+      "dst": "voice/SENSOR_FAULT.mp3",
+      "src": "cloud/public/voice/SENSOR_FAULT.mp3",
+      "size": 11198,
+      "sha256": "e9b4408e64ee6fc43a9840d64c3fc3843cb47ceff026b17ccc0a8799218e1c35"
+    },
+    {
+      "dst": "voice/CAMERA_LOST.mp3",
+      "src": "cloud/public/voice/CAMERA_LOST.mp3",
+      "size": 7437,
+      "sha256": "b29b98d17ccbda00b9304dbf599c0b905a79fe25c5132e24c0e71178da87e97a"
+    },
+    {
+      "dst": "voice/BATTERY_LOW.mp3",
+      "src": "cloud/public/voice/BATTERY_LOW.mp3",
+      "size": 13236,
+      "sha256": "f19d8026586b499e3cb955c46058569b717f854ae3605361e70fbd2f39d74792"
+    },
+    {
+      "dst": "voice/READY.mp3",
+      "src": "cloud/public/voice/READY.mp3",
+      "size": 8847,
+      "sha256": "a5e271717afc74a5049dbd73cc9c850f80c4c68290e54be543d6980b341cb029"
+    }
+  ],
   "micropython": {
     "version": "1.29.0",
     "url": "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",

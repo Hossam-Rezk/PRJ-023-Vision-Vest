@@ -145,7 +145,11 @@
     <option value="device">This device's camera</option>
     <option value="demo">Demo (no hardware)</option>
   </select>
-  <button id="muteBtn" aria-pressed="false" title="Turn the voice off or on">Voice on</button>
+  <select id="voiceMode" aria-label="Voice" title="Built-in voice: works on every device. Device voice: this phone's or computer's own speech voice.">
+    <option value="builtin">Built-in voice</option>
+    <option value="device">Device voice</option>
+  </select>
+  <button id="muteBtn" aria-pressed="false" title="Turn the voice off or on">Mute voice</button>
   <button id="sayBtn" title="Speak a test phrase">Test voice</button>
   <button id="videoBtn" aria-pressed="false" title="Pause the AI and the picture">Pause video</button>
   <a href="/setup.html" id="setupLink" style="color:var(--blue);font-size:13px" title="Install the Pico and the camera over USB (one time, from a computer)">Set up the vest</a>

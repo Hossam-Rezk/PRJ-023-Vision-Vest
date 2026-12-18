@@ -14,9 +14,11 @@ const REPO = join(CLOUD, "..");
 const sha = b => createHash("sha256").update(b).digest("hex");
 const PICO = ["config.py", "sensors.py", "alerts.py", "cloud.py", "net.py", "main.py"];   // main.py last
 const CAM = [["bootloader.bin", 0x0], ["partitions.bin", 0x8000], ["boot_app0.bin", 0xe000], ["app.bin", 0x10000]];
+const VOICE = ["STOP", "LEFT", "RIGHT", "FORWARD", "SENSOR_LOST", "SENSOR_FAULT", "CAMERA_LOST", "BATTERY_LOW", "READY"];
 
 const file = src => { const b = readFileSync(join(REPO, src)); return { src, size: b.length, sha256: sha(b) }; };
-const paths = [...PICO.map(f => "pico/" + f), ...CAM.map(([f]) => "esp32cam/firmware/" + f)];
+const paths = [...PICO.map(f => "pico/" + f), ...CAM.map(([f]) => "esp32cam/firmware/" + f),
+               ...VOICE.map(k => "cloud/public/voice/" + k + ".mp3")];
 const dirty = execSync("git status --porcelain -- " + paths.join(" "), { cwd: REPO }).toString().trim();
 if (dirty) { console.error("Commit these first (the build downloads them from that commit):\n" + dirty); process.exit(1); }
 const commit = execSync("git rev-parse HEAD", { cwd: REPO }).toString().trim();
@@ -28,6 +30,8 @@ const out = {
   commit,
   pico: { version: picoVer, files: PICO.map(f => ({ name: f, ...file("pico/" + f) })) },
   esp32cam: { version: fw, chip: "ESP32-S3", parts: CAM.map(([f, offset]) => ({ name: f, offset, ...file("esp32cam/firmware/" + f) })) },
+  // other binary files of the site itself (the dashboard's voice clips, scripts/make_voice.sh)
+  assets: VOICE.map(k => ({ dst: "voice/" + k + ".mp3", ...file("cloud/public/voice/" + k + ".mp3") })),
   micropython: {
     version: "1.29.0",
     url: "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
