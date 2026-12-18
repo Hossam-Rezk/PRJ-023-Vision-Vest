@@ -131,7 +131,7 @@ await page.dispatchEvent("#ssid", "change");
 check(/removed/.test(await page.textContent("#ssidNote")), "a space at the end of the Wi-Fi name is removed and shown");
 
 // ---- Pico
-await page.click("#picoBtn");
+await page.evaluate(() => document.getElementById("picoBtn").click());
 await page.waitForFunction(() => /installing/.test(document.getElementById("s2").textContent), null, { timeout: 10000 });
 await page.waitForFunction(() => /done|not finished/.test(document.getElementById("s2").textContent), null, { timeout: 60000 });
 const s2 = await page.textContent("#s2"), picoLog = await page.textContent("#picoLog");

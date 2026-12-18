@@ -50,7 +50,7 @@
 #ifndef VEST_ID
 #define VEST_ID "vest-1"
 #endif
-#define FW_VERSION "1.2"
+#define FW_VERSION "1.3"
 
 // =========================================================================== SETTINGS
 // Frame size: FRAMESIZE_QVGA (320x240) is fastest and uses the least power,
@@ -79,7 +79,8 @@
 
 WiFiUDP udp;
 httpd_handle_t server = nullptr;
-bool cameraOk = false;
+volatile bool cameraOk = false;
+volatile bool cameraStarting = true;        // the sensor is started in the background (cameraTask)
 uint16_t sensorPid = 0;
 const char *sensorName = "none";
 volatile uint32_t frames = 0;
@@ -399,7 +400,8 @@ void printInfo() {
   Serial.println(String("VV-INFO {\"fw\":\"") + FW_VERSION + "\",\"ssid\":\"" + jsonEsc(cfgSsid) +
                  "\",\"cloud\":\"" + jsonEsc(cfgCloud) + "\",\"vest\":\"" + jsonEsc(cfgVest) +
                  "\",\"wifi\":" + (WiFi.status() == WL_CONNECTED ? "true" : "false") + ",\"ip\":\"" +
-                 WiFi.localIP().toString() + "\",\"camera\":" + (cameraOk ? "true" : "false") + ",\"sensor\":\"" +
+                 WiFi.localIP().toString() + "\",\"camera\":" + (cameraOk ? "true" : "false") + ",\"camera_starting\":" +
+                 (cameraStarting ? "true" : "false") + ",\"sensor\":\"" +
                  sensorName + "\",\"cloud_ok\":" + (cloudOnline() ? "true" : "false") + ",\"cloud_frames\":" +
                  String(cloudFrames) + "}");
 }
@@ -437,6 +439,24 @@ void pollSerial() {
   }
 }
 
+// USB serial commands are read by their own task from the first second on, so the setup page can always
+// send the Wi-Fi settings, also while the camera sensor or the Wi-Fi is still starting (or stuck).
+void serialTask(void *) {
+  for (;;) { pollSerial(); vTaskDelay(pdMS_TO_TICKS(20)); }
+}
+
+// The camera sensor starts in the background: a missing or loose ribbon cable must not hold up the
+// Wi-Fi, the settings or the cloud link.
+void cameraTask(void *) {
+  Serial.println("Camera: starting the sensor ...");
+  bool ok = startCamera();
+  cameraOk = ok;
+  cameraStarting = false;
+  if (ok) Serial.println("Camera: ready");
+  else reportError("camera not working: video is off, the rest keeps running");
+  vTaskDelete(nullptr);
+}
+
 // ---------------------------------------------------------------- Wi-Fi
 void connectWiFi() {
   if (cfgSsid.length() == 0) {
@@ -453,7 +473,7 @@ void connectWiFi() {
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) {
     led(0, 0, (millis() / 250) % 2 ? LED_BRIGHTNESS : 0);   // blue blink = connecting
-    for (int i = 0; i < 5; i++) { pollSerial(); delay(50); }  // the setup page may send new settings now
+    delay(250);                          // (serialTask keeps reading the setup page's commands meanwhile)
     Serial.print(".");
   }
   Serial.println();
@@ -467,8 +487,10 @@ void setup() {
   Serial.println("\nVision Vest camera starting, firmware " FW_VERSION);
   loadConfig();
   Serial.printf("Flash %u MB, PSRAM %u KB\n", ESP.getFlashChipSize() / 1048576, ESP.getPsramSize() / 1024);
+  xTaskCreatePinnedToCore(serialTask, "serial", 4096, nullptr, 2, nullptr, 1);
+  Serial.println("Ready for settings from the setup page (VV-CONFIG)");
   led(LED_BRIGHTNESS, LED_BRIGHTNESS, 0);
-  cameraOk = startCamera();
+  xTaskCreatePinnedToCore(cameraTask, "camera", 8192, nullptr, 1, nullptr, 1);
   connectWiFi();
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("Wi-Fi connected. Stream: http://" + WiFi.localIP().toString() + "/stream");
@@ -479,7 +501,6 @@ void setup() {
     Serial.println("Wi-Fi not connected yet (wrong name/password, or the network is 5 GHz only). Retrying.");
   }
   startServer();
-  if (!cameraOk) reportError("camera not working: video is off, the rest keeps running");
   if (cfgCloud.length() > 0 && cfgSsid.length() > 0) {
     xTaskCreatePinnedToCore(cloudTask, "cloud", 12288, nullptr, 1, nullptr, 0);
   } else if (cfgSsid.length() > 0) {
@@ -491,7 +512,6 @@ void setup() {
 void loop() {
   static uint32_t lastAnnounce = 0, lastFps = 0, lastFrames = 0, lastWifiMsg = 0;
   static bool wasConnected = false;
-  pollSerial();
   uint32_t now = millis();
   bool up = WiFi.status() == WL_CONNECTED;
 
@@ -518,12 +538,13 @@ void loop() {
   if (up && now - lastAnnounce >= ANNOUNCE_MS) {
     lastAnnounce = now;
     announce();
-    if (!cameraOk) reportError("camera not working");
+    if (!cameraOk && !cameraStarting) reportError("camera not working");
   }
 
   // LED: red = camera fault, purple blink = no Wi-Fi settings yet, blue blink = no Wi-Fi,
   //      green = streaming (laptop or cloud), dim green blink = waiting
-  if (!cameraOk) led(LED_BRIGHTNESS, 0, 0);
+  if (cameraStarting) led(LED_BRIGHTNESS, LED_BRIGHTNESS / 2, 0);   // yellow: the sensor is still starting
+  else if (!cameraOk) led(LED_BRIGHTNESS, 0, 0);
   else if (!cfgSsid.length()) led((now / 500) % 2 ? LED_BRIGHTNESS : 0, 0, (now / 500) % 2 ? LED_BRIGHTNESS : 0);
   else if (!up) led(0, 0, (now / 250) % 2 ? LED_BRIGHTNESS : 0);
   else if (streaming || cloudOnline()) led(0, LED_BRIGHTNESS, 0);

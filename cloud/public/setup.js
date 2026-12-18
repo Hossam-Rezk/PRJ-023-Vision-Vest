@@ -334,7 +334,7 @@ async function installCamera(flash) {
           await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch {}   // reset (EN) on base boards
     const cfg = "VV-CONFIG " + JSON.stringify({ ssid: s.ssid, pass: s.pass, cloud: s.cloud, vest: s.vest }) + "\n";
     let t0 = Date.now(), saved = false;
-    while (Date.now() - t0 < 25000 && !saved) {
+    while (Date.now() - t0 < 35000 && !saved) {
       await link.write(cfg);
       for (let i = 0; i < 10 && !saved; i++) { await sleep(200); saved = out.includes("VV-OK"); }
       if (/VV-ERROR[^\r\n]*/.test(out)) throw new Error(out.match(/VV-ERROR([^\r\n]*)/)[1].trim());
@@ -346,12 +346,16 @@ async function installCamera(flash) {
     dot("cc3", "busy"); dot("cc4", "busy");
     out = "";
     t0 = Date.now();
-    let wifi = false, cloud = false, lastInfo = 0;
+    let wifi = false, cloud = false, lastInfo = 0, sensorWarned = false;
     while (Date.now() - t0 < 60000 && !(wifi && cloud)) {
       await sleep(300);
       if (!wifi && /VV-WIFI-OK/.test(out)) { wifi = true; dot("cc3", "ok"); }
       if (!cloud && /"cloud_ok":true/.test(out)) { cloud = true; dot("cc4", "ok"); }
-      if (/camera init failed/.test(out)) log("The camera sensor did not start: check the ribbon cable (the rest still works).");
+      if (/camera init failed/.test(out) && !sensorWarned) { sensorWarned = true; log("The camera sensor did not start: check the ribbon cable (contacts down, latch closed). Wi-Fi and the rest still work."); }
+      if (!sensorWarned && Date.now() - t0 > 20000 && /Camera: starting the sensor/.test(out) && !/Camera: ready/.test(out)) {
+        sensorWarned = true;
+        log("The camera sensor has not started after 20 s: unplug, reseat the ribbon cable (contacts down, latch closed), plug in again.");
+      }
       if (wifi && Date.now() - lastInfo > 3000) { lastInfo = Date.now(); await link.write("VV-INFO\n"); }
     }
     if (!wifi) { dot("cc3", "bad"); throw new Error("The camera did not join the Wi-Fi within 60 s. Check the name and password (step 1), then use Only send the Wi-Fi settings."); }
