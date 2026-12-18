@@ -21,10 +21,16 @@ $("showPass").onchange = e => { $("pass").type = e.target.checked ? "text" : "pa
 for (const id of ["ssid", "pass", "vest", "cloud"]) $(id).addEventListener("input", saveSettings);
 saveSettings();
 
+// Spaces at the start or end of the Wi-Fi name are almost always a typing slip ("network not found"): drop them.
 function settings() {
-  return { ssid: $("ssid").value, pass: $("pass").value, vest: $("vest").value.trim(),
+  return { ssid: $("ssid").value.trim(), pass: $("pass").value, vest: $("vest").value.trim(),
            cloud: $("cloud").value.trim().replace(/\/+$/, "") };
 }
+$("ssid").addEventListener("change", () => {
+  const v = $("ssid").value;
+  if (v !== v.trim()) { $("ssid").value = v.trim(); $("ssidNote").textContent = "A space at the start or end of the Wi-Fi name was removed."; saveSettings(); }
+  else $("ssidNote").textContent = "";
+});
 function saveSettings() {
   const s = settings();
   localStorage.setItem("vv.setup", JSON.stringify({ ssid: s.ssid, vest: s.vest, cloud: s.cloud }));
@@ -56,6 +62,16 @@ function setState(id, cls, text) { $(id).className = "state " + cls; $(id).textC
 function dot(id, cls) { $(id).className = "dot " + (cls || ""); }
 function logger(id) {
   return msg => { const el = $(id); el.textContent += msg + (msg.endsWith("\n") ? "" : "\n"); el.scrollTop = el.scrollHeight; };
+}
+// Show a device's console line by line (serial data arrives in pieces that split lines).
+function lineLogger(log, prefix) {
+  let rest = "";
+  return t => {
+    rest += t;
+    const lines = rest.split(/\r?\n/);
+    rest = lines.pop();
+    for (const line of lines) if (line.trim()) log(prefix + line.trim());
+  };
 }
 function bar(id, frac) { $(id + "Wrap").hidden = false; $(id).style.width = Math.round(frac * 100) + "%"; }
 
@@ -218,17 +234,20 @@ async function installPico(filtered) {
     log("All files copied and checked. Restarting the Pico ...");
     // watch its console: it prints the Wi-Fi and cloud state (config.DEBUG = True)
     let out = "";
-    link.listeners.push(t => { out += t; for (const line of t.split(/\r?\n/)) if (line.trim()) log("  pico> " + line.trim()); });
+    const picoLine = lineLogger(log, "  pico> ");
+    link.listeners.push(t => { out += t; picoLine(t); });
     await repl.softReset();
     dot("pc2", "busy"); dot("pc3", "busy");
+    log("Note: with the power link apart the battery and the distance sensor are off, so the Pico reports them as");
+    log("      faults (\"not_wired\", \"stuck_high\", \"distance sensor FAULT\"). That is normal during setup.");
     const t0 = Date.now();
     let wifi = false, cloud = false;
     while (Date.now() - t0 < 45000 && !(wifi && cloud)) {
       await sleep(500);
       if (!wifi && /Wi-Fi: connected/.test(out)) { wifi = true; dot("pc2", "ok"); }
       if (!cloud && /Cloud: connected|cloud True/.test(out)) { cloud = true; dot("pc3", "ok"); }
-      const bad = out.match(/ERROR: (Wi-Fi: (wrong password|network not found|connection failed)[^\r\n]*)/);
-      if (bad) { dot("pc2", "bad"); throw new Error(bad[1] + ". Check the Wi-Fi name and password in step 1, then install again."); }
+      const bad = out.match(/ERROR: Wi-Fi: (wrong password|network not found|connection failed)/);
+      if (bad) { dot("pc2", "bad"); throw new Error(wifiHelp(bad[1], s.ssid)); }
     }
     if (!wifi) { dot("pc2", "bad"); throw new Error("The Pico did not join the Wi-Fi within 45 s. Is it 2.4 GHz and in range?"); }
     if (!cloud) { dot("pc3", "bad"); throw new Error("The Pico is on the Wi-Fi but did not reach " + s.cloud + ". Does this Wi-Fi have internet?"); }
@@ -241,6 +260,16 @@ async function installPico(filtered) {
     if (link) await link.close();
     $("picoBtn").disabled = false;
   }
+}
+
+function wifiHelp(kind, ssid) {
+  if (kind === "network not found")
+    return `The Pico cannot see a Wi-Fi called "${ssid}". Check: (1) the hotspot or router is ON and near; ` +
+      "(2) it is 2.4 GHz (Android hotspot: set the band to 2.4 GHz; iPhone: turn on Maximize Compatibility); " +
+      "(3) the name in step 1 is exactly the same, capitals and spaces included. Then click Install on the Pico again.";
+  if (kind === "wrong password")
+    return `The Wi-Fi "${ssid}" refused the password. Type it again in step 1 (tick show password to check it), then click Install on the Pico again.`;
+  return `The Pico could not join "${ssid}". Move it closer to the hotspot, check step 1, then click Install on the Pico again.`;
 }
 
 // ------------------------------------------------------------------------------------------- camera
@@ -299,7 +328,8 @@ async function installCamera(flash) {
     // talk to the camera program at 115200 baud: send the settings, then watch it connect
     link = await SerialLink.fromWebSerial(port, 115200);
     let out = "";
-    link.listeners.push(t => { out += t; for (const line of t.split(/\r?\n/)) if (line.trim()) log("  cam> " + line.trim()); });
+    const camLine = lineLogger(log, "  cam> ");
+    link.listeners.push(t => { out += t; camLine(t); });
     try { await port.setSignals({ dataTerminalReady: false, requestToSend: true }); await sleep(120);
           await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch {}   // reset (EN) on base boards
     const cfg = "VV-CONFIG " + JSON.stringify({ ssid: s.ssid, pass: s.pass, cloud: s.cloud, vest: s.vest }) + "\n";

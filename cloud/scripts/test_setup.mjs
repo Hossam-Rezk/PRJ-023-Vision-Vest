@@ -117,8 +117,22 @@ await page.evaluate(() => { window.__usbNext = null; });
 await page.click("#usbCamBtn"); await page.waitForTimeout(300);
 check(/another USB cable/.test(await page.textContent("#usbCamOut")), "USB check: nothing chosen -> check the cable");
 
+// ---- Pico: a Wi-Fi the Pico cannot see -> clear advice
+await page.fill("#ssid", "Missing Net");
+await page.click("#picoBtn");
+await page.waitForFunction(() => /done|not finished/.test(document.getElementById("s2").textContent), null, { timeout: 60000 });
+const nf = await page.textContent("#picoLog");
+check(/not finished/.test(await page.textContent("#s2")) && /cannot see a Wi-Fi called "Missing Net"/.test(nf) && /2\.4 GHz/.test(nf),
+  "Pico: network not found -> says hotspot on, 2.4 GHz, exact name");
+check(!/pico> (RROR|i-Fi|ist )/.test(nf) && /pico> ERROR: Wi-Fi: network not found/.test(nf), "Pico console shows whole lines");
+// the name typed with a space at the end (as in a real report) reaches the Pico without it
+await page.fill("#ssid", 'Hossam "Hotspot" ');
+await page.dispatchEvent("#ssid", "change");
+check(/removed/.test(await page.textContent("#ssidNote")), "a space at the end of the Wi-Fi name is removed and shown");
+
 // ---- Pico
 await page.click("#picoBtn");
+await page.waitForFunction(() => /installing/.test(document.getElementById("s2").textContent), null, { timeout: 10000 });
 await page.waitForFunction(() => /done|not finished/.test(document.getElementById("s2").textContent), null, { timeout: 60000 });
 const s2 = await page.textContent("#s2"), picoLog = await page.textContent("#picoLog");
 check(s2 === "done", "Pico: install finishes", s2 + (s2 === "done" ? "" : "\n" + picoLog.slice(-600)));

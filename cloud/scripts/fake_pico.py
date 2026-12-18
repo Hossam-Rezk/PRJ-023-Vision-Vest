@@ -35,6 +35,9 @@ def main_py():
     n = 0
     while not state["stop"].wait(0.05):
         n += 1
+        if n == 8 and read_ssid() == "Missing Net":
+            tx("ERROR: Wi-Fi: network not found (Missing Net)\r\n")
+            continue
         if n == 8 and os.path.exists("main.py"):
             tx("Wi-Fi: connected, IP 192.168.43.20 broadcast 192.168.43.255\r\nCloud: connected to vision-vest.vercel.app\r\n")
         if n % 10 == 0:
