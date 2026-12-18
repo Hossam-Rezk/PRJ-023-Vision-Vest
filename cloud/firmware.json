@@ -1,6 +1,6 @@
 {
   "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
-  "commit": "c70b2c511d64856ac4cf08ecf31bde385591d6b9",
+  "commit": "d97b5b4bb9cace0150333534fd75b0e7544bf055",
   "pico": {
     "version": "1.1",
     "files": [
@@ -163,15 +163,15 @@
       "dst": "setup.html",
       "site": true,
       "src": "cloud/public/setup.html",
-      "size": 10469,
-      "sha256": "c9d2a222a0a7db6d9b315b4b66f64ccac0f5206595208ca66433ee7f7a4db114"
+      "size": 11271,
+      "sha256": "d0e9232ca2f97ccee9d2d79e52d26665831c73f28aeb134834686fb56e0147cd"
     },
     {
       "dst": "setup.js",
       "site": true,
       "src": "cloud/public/setup.js",
-      "size": 14842,
-      "sha256": "1d417b8fd23d2c55f77698b239b3cc878d97dc007437f3c73bf9acc5baaa971e"
+      "size": 19708,
+      "sha256": "959019df61734c824731b903712868eeeb978b862afac9ea130f6250ae324602"
     },
     {
       "dst": "mpy.js",
@@ -183,8 +183,25 @@
   ],
   "micropython": {
     "version": "1.29.0",
-    "url": "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
-    "size": 1774080,
-    "sha256": "c49c7ed93eb7eeaaa78436b17bd4329e5d4ccbaebc1e79503ad75e0a29c4530e"
+    "boards": [
+      {
+        "id": "pico2w",
+        "name": "Pico 2 W (RP2350)",
+        "drive": "RP2350",
+        "file": "micropython-pico2w.uf2",
+        "size": 1774080,
+        "url": "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
+        "sha256": "c49c7ed93eb7eeaaa78436b17bd4329e5d4ccbaebc1e79503ad75e0a29c4530e"
+      },
+      {
+        "id": "picow",
+        "name": "Pico W (RP2040)",
+        "drive": "RPI-RP2",
+        "file": "micropython-picow.uf2",
+        "size": 1811456,
+        "url": "https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2",
+        "sha256": "f918c0a082c6daf53e27998b7f990ba5f065db2e298b21a34024532a20786794"
+      }
+    ]
   }
 }

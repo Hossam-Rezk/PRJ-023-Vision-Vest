@@ -286,8 +286,10 @@ Each test prints PASS or FAIL. Stop `start.bat` before you run `link_test` or `s
 | No sound on the dashboard | Tap **Test voice**. Check the button reads **Mute voice** (not *Unmute voice*) and the phone's media volume is up. Keep the page in front with the screen on. |
 | The window says `pico: waiting` | The Pico and the laptop must be on the same Wi-Fi. Run `setup.bat firewall`. If the Pico LED blinks fast, run `setup.bat wifi` then `setup.bat pico`. |
 | Setup page: "This browser cannot talk to USB devices" | Use Chrome or Edge on a computer. Safari, Firefox and phones cannot install the vest. |
-| Setup page: the Pico is not in the list | Use a data USB cable (not charge-only). A new Pico needs MicroPython first (**The Pico is new**). Close Thonny. |
-| Setup page: the camera does not connect | Hold IO0, press and release RST, release IO0, click **Install on the camera** again. On Windows the CH340 driver may be needed. |
+| Setup page: the Pico is not in the list ("No compatible devices found") | Click **USB check**: it lists every USB device and says what it is. Usually the Pico has no MicroPython yet (or is in BOOTSEL mode): follow **The Pico is new**. An older **Pico W** (drive RPI-RP2) needs the Pico W MicroPython, not the Pico 2 W one. Use a data USB cable. Close Thonny. |
+| Setup page: the camera is not in the list | Click **USB check** in step 3. A CH340 base board without a port needs the CH340 driver (Windows Update, optional driver updates). |
+| Setup page: the camera does not connect | Hold IO0, press and release RST, release IO0, click **Install on the camera** again. |
+| Setup page: "the save failed" after saving MicroPython | If the RP2350 / RPI-RP2 drive disappeared, it worked: the Pico restarted with MicroPython. |
 | `cam: waiting for camera` | Check the camera LED: red = ribbon, blue = Wi-Fi. Try `start.bat --camera-url http://IP/stream`; the IP is printed by `setup.bat esp32`. |
 | The camera resets again and again | The battery is low, or the MT3608 is overloaded. Charge, then lower the frame size and the Wi-Fi power. |
 | No voice | Run `setup.bat voice` and check which output device Windows uses. |
