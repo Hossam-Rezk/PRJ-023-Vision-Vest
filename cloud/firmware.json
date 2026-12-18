@@ -1,6 +1,6 @@
 {
   "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
-  "commit": "0c2d64aa31c7eb79093922cb0cb263c9d3411ec3",
+  "commit": "c70b2c511d64856ac4cf08ecf31bde385591d6b9",
   "pico": {
     "version": "1.1",
     "files": [
@@ -163,15 +163,15 @@
       "dst": "setup.html",
       "site": true,
       "src": "cloud/public/setup.html",
-      "size": 9674,
-      "sha256": "fef69897ec0f94062f2f521017bc49d7c4ad1958315592a51f6757d733263af2"
+      "size": 10469,
+      "sha256": "c9d2a222a0a7db6d9b315b4b66f64ccac0f5206595208ca66433ee7f7a4db114"
     },
     {
       "dst": "setup.js",
       "site": true,
       "src": "cloud/public/setup.js",
-      "size": 14212,
-      "sha256": "a828f644d384188b278e8ca86f17a73484f146c2e0bf6ac081b0679a013875fc"
+      "size": 14842,
+      "sha256": "1d417b8fd23d2c55f77698b239b3cc878d97dc007437f3c73bf9acc5baaa971e"
     },
     {
       "dst": "mpy.js",
