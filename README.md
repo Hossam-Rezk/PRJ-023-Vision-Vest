@@ -23,16 +23,44 @@ speaks "Stop", "Go left", "Go right" or "Path clear".
 | # | What | How |
 |---|---|---|
 | 1 | **Wire it** | Follow `docs/PRJ-023_Hardware_Wiring_Guide.pdf` (Steps A-H). |
-| 2 | **Set it up** (once) | Double-click **`setup.bat`** (Linux/macOS: `./setup.sh`). |
-| 3 | **Start it** (every time) | Double-click **`start.bat`** (Linux/macOS: `./start.sh`). |
+| 2 | **Set it up** (once) | Open **https://vision-vest.vercel.app/setup.html** in Chrome or Edge and plug in each board (see below). Or, with the repo: **`setup.bat`**. |
+| 3 | **Start it** (every time) | On the phone, open **https://vision-vest.vercel.app/?vest=&lt;your vest ID&gt;** and press Start. Or, on a laptop on the same Wi-Fi: **`start.bat`**. |
 
-**No hardware yet?** Run `start.bat --demo`, or open **https://vision-vest.vercel.app/?source=demo**.
+**No hardware yet?** Open **https://vision-vest.vercel.app/?source=demo**, or run `start.bat --demo`.
 
-## Cloud dashboard (Vercel): https://vision-vest.vercel.app
+## Use it from the link only: https://vision-vest.vercel.app
 
-The vest can also run **without a laptop**. The Pico and the camera send their data over Wi-Fi and the
-internet to the cloud dashboard. Any phone or laptop that opens the page runs **YOLO11n in the browser**,
-applies the same navigation rules and **speaks** the directions.
+Nothing has to be downloaded or installed: no repo, no `setup.bat`, no Python, no Arduino.
+
+**Once, on a computer with Chrome or Edge** (Windows, Mac, Linux or ChromeOS) and a USB cable:
+1. Open **https://vision-vest.vercel.app/setup.html** (or the dashboard's **Set up the vest** link).
+2. Type the **Wi-Fi name and password** (2.4 GHz, with internet; a phone hotspot is fine) and a **vest ID**.
+3. Plug in the **Pico** and click **Install on the Pico**. A new Pico first needs MicroPython: click
+   **The Pico is new**, hold BOOTSEL while plugging it in, and save the file onto the RP2350 drive.
+4. Plug in the **camera** on its programmer base board and click **Install on the camera** (about a minute).
+5. Each step shows a green check when the device has joined the Wi-Fi and reached the website.
+
+**Every day, on the phone:** switch on the hotspot and the vest, open the link the setup page shows
+(`https://vision-vest.vercel.app/?vest=<your vest ID>`), press **Start**, and keep the screen on.
+
+To change the Wi-Fi later, open the setup page again: **Install on the Pico** and
+**Only send the Wi-Fi settings** (camera).
+
+What the setup page does, all from the website itself:
+- Pico: talks to MicroPython over USB (Web Serial, raw REPL), copies `pico/*.py`, writes `secrets.py`,
+  checks every file's SHA-256 on the board, restarts it and watches it join the Wi-Fi and the website.
+- Camera: flashes the prebuilt firmware in `esp32cam/firmware/` with esptool-js, then sends
+  `VV-CONFIG {"ssid", "pass", "cloud", "vest"}` over serial; the camera keeps it in its flash (NVS).
+- The site serves the firmware it installs. `cloud/firmware.json` pins every file by commit and SHA-256;
+  MicroPython 1.29.0 for the Pico 2 W comes from micropython.org at build time, also SHA-256 checked.
+- The Wi-Fi password stays in the browser tab (not on the website) and on the devices.
+
+`setup.bat` / `start.bat` (laptop, same Wi-Fi) still work as described below.
+
+## Cloud dashboard (Vercel)
+
+The Pico and the camera send their data over Wi-Fi and the internet to the website. Any phone or laptop
+that opens the page runs **YOLO11n in the browser**, applies the same navigation rules and **speaks** the directions.
 
 ```
  Pico 2 W ----- HTTPS, distance 4 requests/s ------>  vision-vest.vercel.app  <---- phone / laptop browser:
@@ -40,16 +68,9 @@ applies the same navigation rules and **speaks** the directions.
                                                         /api/state                  + distance -> rules -> voice
 ```
 
-1. Run `setup.bat wifi`. Press Enter to keep the default dashboard address (`https://vision-vest.vercel.app`)
-   and choose a **vest ID**, for example `vest-1`. Then run `setup.bat pico` and `setup.bat esp32`.
-   - The Wi-Fi network must have internet (a phone hotspot is fine).
-2. On a phone or laptop, open **https://vision-vest.vercel.app/?vest=vest-1** (your vest ID) and press **Start**.
-   - The first start downloads the 11 MB model. After that it is cached.
-   - Keep the page in front, with the screen on: phones pause pages that are in the background.
-3. The page has three picture sources (top right):
-   - **Vest camera**: the ESP32 frames, through the cloud.
-   - **This device's camera**: the phone's own camera, with the Pico distance from the cloud.
-   - **Demo**: no hardware, a scripted 32-second walk.
+Picture sources on the dashboard (top right): **Vest camera** (the ESP32 through the website),
+**This device's camera** (the phone's own camera, with the Pico distance), **Demo** (no hardware).
+The first start downloads the 11 MB model; after that it is cached.
 
 How it fits with the rest:
 - The **buzzer** still runs on the Pico alone. It does not need Wi-Fi, the cloud or the page.
@@ -71,12 +92,18 @@ How it fits with the rest:
 | The model weights | `cloud/public/models/yolo11n.onnx` (YOLO11n, COCO, 80 classes; the build checks its SHA-256) |
 | Pico HTTPS uploader | `pico/cloud.py`; settings `CLOUD_URL`, `VEST_ID`, `CLOUD_EVERY_MS` in `pico/config.py` / `secrets.py` |
 | Camera uploader | `esp32cam/esp32cam.ino` (`cloudTask`); `CLOUD_URL`, `VEST_ID` in `secrets.h`, `CLOUD_FRAME_MS` in the sketch |
+| Setup page | `cloud/public/setup.html`, `setup.js`, `mpy.js` (MicroPython raw REPL over Web Serial) |
+| Device firmware it installs | `cloud/firmware.json` (run `node cloud/scripts/update_firmware.mjs` after changing `pico/` or `esp32cam/firmware/`) |
 | Run the web app locally | `cd cloud && npm install && npm run build && node scripts/dev.mjs` → http://localhost:3000 |
 | Deploy your own copy | Import the repo in Vercel with **Root Directory = `cloud`**, or `cd cloud && npx vercel --prod` |
 
 Tests for the cloud part:
 - `python tests/cloud_test.py`: the real `pico/cloud.py` against the live site (11 checks).
 - `cd cloud && node scripts/test_nav.mjs`: the browser's rules give the same answers as `navigator.py` (17 cases).
+- `cd cloud && node scripts/test_mpy.mjs`: the setup page's Pico installer against `scripts/fake_pico.py`,
+  a stand-in that speaks MicroPython's raw REPL protocol (9 checks).
+- `cd cloud && node scripts/test_setup.mjs https://vision-vest.vercel.app`: the setup page in Chromium with fake
+  USB devices: installs the Pico, sends the camera's Wi-Fi settings, checks the files and settings (11 checks).
 - `cd cloud && node scripts/test_browser.mjs https://vision-vest.vercel.app`: a fake Pico and camera
   (`scripts/sim_devices.mjs`) send to the site, and Chromium checks YOLO, distance and command (needs Playwright).
 
@@ -250,6 +277,9 @@ Each test prints PASS or FAIL. Stop `start.bat` before you run `link_test` or `s
 | Dashboard: "Waiting for the vest camera" | Check the camera LED is green and its serial console shows `Cloud:` without upload errors. Run `setup.bat esp32` after `setup.bat wifi`. |
 | The phone stops speaking | Keep the dashboard page in front with the screen on, and press **Test voice** once. |
 | The window says `pico: waiting` | The Pico and the laptop must be on the same Wi-Fi. Run `setup.bat firewall`. If the Pico LED blinks fast, run `setup.bat wifi` then `setup.bat pico`. |
+| Setup page: "This browser cannot talk to USB devices" | Use Chrome or Edge on a computer. Safari, Firefox and phones cannot install the vest. |
+| Setup page: the Pico is not in the list | Use a data USB cable (not charge-only). A new Pico needs MicroPython first (**The Pico is new**). Close Thonny. |
+| Setup page: the camera does not connect | Hold IO0, press and release RST, release IO0, click **Install on the camera** again. On Windows the CH340 driver may be needed. |
 | `cam: waiting for camera` | Check the camera LED: red = ribbon, blue = Wi-Fi. Try `start.bat --camera-url http://IP/stream`; the IP is printed by `setup.bat esp32`. |
 | The camera resets again and again | The battery is low, or the MT3608 is overloaded. Charge, then lower the frame size and the Wi-Fi power. |
 | No voice | Run `setup.bat voice` and check which output device Windows uses. |
