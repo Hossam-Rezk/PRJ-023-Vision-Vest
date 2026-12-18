@@ -70,13 +70,28 @@ await page.addInitScript(() => {
       async setSignals() {}, getInfo() { return { usbVendorId: which === "pico" ? 0x2e8a : 0x1a86 }; },
     };
   }
-  Object.defineProperty(navigator, "serial", { value: { requestPort: async () => makePort(window.__nextPort), getPorts: async () => [] } });
+  Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [],
+    requestPort: async opts => {
+      window.__lastFilters = opts && opts.filters;
+      if (window.__nextPort === "none") throw new DOMException("No port selected by the user.", "NotFoundError");
+      return makePort(window.__nextPort);
+    } } });
 });
 
 await page.goto(base + "/setup.html");
 await page.fill("#ssid", 'Hossam "Hotspot"');
 await page.fill("#pass", "secret-pass-1");
 await page.fill("#vest", "vest-test1");
+
+// ---- no Pico in Chrome's list (no MicroPython yet / BOOTSEL / charge-only cable): the page explains what to do
+await page.evaluate(() => { window.__nextPort = "none"; });
+await page.click("#picoBtn");
+await page.waitForTimeout(300);
+check(await page.isVisible("#noPicoBox") && await page.isVisible("#mpyBox"), "empty port list: shows what to do and the MicroPython steps");
+await page.click("#picoAnyBtn");
+await page.waitForTimeout(300);
+check(await page.evaluate(() => window.__lastFilters === undefined), "Show all ports: asks without the USB ID filter");
+await page.evaluate(() => { window.__nextPort = "pico"; });
 
 // ---- Pico
 await page.click("#picoBtn");

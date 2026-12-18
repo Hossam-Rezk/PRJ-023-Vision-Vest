@@ -77,7 +77,7 @@ async function getFile(path, want) {
 
 if (!("serial" in navigator)) {
   $("noSerial").hidden = false;
-  for (const b of ["picoBtn", "camBtn", "camCfgBtn"]) $(b).disabled = true;
+  for (const b of ["picoBtn", "picoAnyBtn", "camBtn", "camCfgBtn"]) $(b).disabled = true;
 }
 
 // ------------------------------------------------------------------------------------------- Pico
@@ -92,7 +92,7 @@ $("mpySaveBtn").onclick = async () => {
   const log = logger("picoLog");
   try {
     const m = await getManifest();
-    if (!window.showSaveFilePicker) { $("mpyLink").hidden = false; $("mpyLink").click(); return; }
+    if (!window.showSaveFilePicker) { $("mpyLink").click(); return; }
     log("Downloading MicroPython " + m.micropython.version + " ...");
     const data = await getFile("/firmware/" + m.micropython.file, m.micropython.sha256);
     const h = await window.showSaveFilePicker({ suggestedName: "micropython-pico2w.uf2",
@@ -103,24 +103,34 @@ $("mpySaveBtn").onclick = async () => {
     log("MicroPython saved. The Pico restarts by itself. Wait 5 s, then click Install on the Pico.");
   } catch (e) {
     if (e.name === "AbortError") return;
-    log("Could not save there (" + e.message + "). Use the download link and drag the file onto the RP2350 drive.");
-    $("mpyLink").hidden = false;
+    log("Could not save there (" + e.message + "). Use \"download it\" and drag the file onto the RP2350 drive.");
   }
 };
 
-$("picoBtn").onclick = async () => {
+$("picoBtn").onclick = () => installPico(true);
+$("picoAnyBtn").onclick = () => installPico(false);
+
+// The list shows only boards that run MicroPython (USB ID 2E8A). A new Pico, or one in BOOTSEL mode, is only a
+// USB drive: then nothing is listed, and Chrome reports that as "no port selected" - explain what to do.
+async function installPico(filtered) {
   if (!checkSettings()) return;
   const s = settings(), log = logger("picoLog");
-  $("picoLog").textContent = ""; $("picoChecks").hidden = false; ["pc1", "pc2", "pc3"].forEach(d => dot(d, ""));
   let port, link;
   try {
-    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: PICO_VID }] });
-  } catch { return; }                                        // the user closed the list
+    port = await navigator.serial.requestPort(filtered ? { filters: [{ usbVendorId: PICO_VID }] } : {});
+  } catch {
+    $("noPicoBox").hidden = false; $("mpyBox").hidden = false;   // nothing chosen: most often no MicroPython yet
+    $("noPicoBox").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  $("noPicoBox").hidden = true;
+  $("picoLog").textContent = ""; $("picoChecks").hidden = false; ["pc1", "pc2", "pc3"].forEach(d => dot(d, ""));
   $("picoBtn").disabled = true;
   setState("s2", "busy", "installing ...");
   try {
     const m = await getManifest();
-    link = await SerialLink.fromWebSerial(port, 115200);
+    try { link = await SerialLink.fromWebSerial(port, 115200); }
+    catch (e) { throw new Error("Could not open the Pico's port (" + e.message + "). Close Thonny and other tabs that use it, unplug and plug in the Pico, and try again."); }
     const repl = new RawRepl(link, log);
     log("Stopping the program on the Pico ...");
     try { await repl.enter(); }
@@ -165,7 +175,7 @@ $("picoBtn").onclick = async () => {
     if (link) await link.close();
     $("picoBtn").disabled = false;
   }
-};
+}
 
 // ------------------------------------------------------------------------------------------- camera
 async function loadEsptool() {

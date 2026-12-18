@@ -95,6 +95,16 @@
       <button class="primary" id="picoBtn">Install on the Pico</button>
       <button id="picoMpyBtn">The Pico is new (no MicroPython yet)</button>
     </div>
+    <div class="note" id="noPicoBox" hidden>
+      <p><strong>No Pico in the list?</strong> The list only shows a Pico that already runs <b>MicroPython</b>.</p>
+      <ol>
+        <li>Do you see a drive called <b>RP2350</b> (or <b>RPI-RP2</b>) in File Explorer / Finder? Then the Pico has no
+          MicroPython yet, or it is in BOOTSEL mode: follow <b>Put MicroPython on the Pico</b> below.</li>
+        <li>Nothing appears at all when you plug it in? Try another USB cable: many cables only charge.</li>
+        <li>Close <b>Thonny</b> and any other page or program that uses the Pico.</li>
+        <li>Still empty? <button id="picoAnyBtn">Show all ports</button> and choose the Pico's COM port.</li>
+      </ol>
+    </div>
     <div class="note" id="mpyBox" hidden>
       <p><strong>Put MicroPython on the Pico (only once, for a new Pico):</strong></p>
       <ol>
@@ -104,7 +114,7 @@
         <li>Wait 5 seconds, then click <b>Install on the Pico</b> above.</li>
       </ol>
       <div class="row"><button class="primary" id="mpySaveBtn">Save MicroPython to the Pico</button>
-        <a id="mpyLink" href="/firmware/micropython-pico2w.uf2" download="micropython-pico2w.uf2" hidden>download the file instead</a></div>
+        <span class="sub">or <a id="mpyLink" href="/firmware/micropython-pico2w.uf2" download="micropython-pico2w.uf2" style="color:var(--blue)">download it</a> and drag it onto the RP2350 drive</span></div>
     </div>
     <div class="bar" id="picoBarWrap" hidden><i id="picoBar"></i></div>
     <ul class="checks" id="picoChecks" hidden>
