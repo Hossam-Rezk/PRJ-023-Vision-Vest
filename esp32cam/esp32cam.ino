@@ -8,6 +8,10 @@
 // The laptop finds the camera by itself: every 2 s the board broadcasts a "cam_hello" UDP packet
 // with its stream URL to port 5005. Errors are broadcast the same way so they reach the laptop log.
 //
+// Cloud dashboard: when CLOUD_URL is set in secrets.h (setup.bat wifi), a background task also uploads
+// a frame every CLOUD_FRAME_MS to https://<your-app>.vercel.app/api/cam?vest=<VEST_ID>, plus a status
+// packet and the errors every few seconds. The phone or laptop that opens the dashboard runs YOLO.
+//
 // Board settings (setup.bat sets them for you; for the Arduino IDE see README.md):
 //   Board "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM", Partition "Huge APP",
 //   USB CDC On Boot "Disabled", upload through the programmer base board (CH340, micro-USB).
@@ -16,11 +20,20 @@
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <ESPmDNS.h>
 #include "esp_camera.h"
 #include "esp_http_server.h"
 #include "secrets.h"
 #include "camera_pins.h"
+
+#ifndef CLOUD_URL            // an older secrets.h without the cloud lines: cloud off
+#define CLOUD_URL ""
+#endif
+#ifndef VEST_ID
+#define VEST_ID "vest-1"
+#endif
 
 // =========================================================================== SETTINGS
 // Frame size: FRAMESIZE_QVGA (320x240) is fastest and uses the least power,
@@ -40,6 +53,11 @@
 #define LAPTOP_PORT      5005               // same as laptop/settings.py and pico/config.py
 #define ANNOUNCE_MS      2000
 #define LED_BRIGHTNESS   6                  // onboard RGB LED, 0-255. Keep low: it costs current.
+
+// Cloud upload (only when CLOUD_URL in secrets.h is not empty)
+#define CLOUD_FRAME_MS   400                // one frame every 400 ms = 2.5 frames/s (each is one HTTPS request)
+#define CLOUD_HELLO_MS   5000               // status packet + errors
+#define CLOUD_MAX_JPEG   (250 * 1024)       // bigger frames are skipped
 // ===========================================================================
 
 WiFiUDP udp;
@@ -53,6 +71,11 @@ float fps = 0;
 uint32_t seqNo = 0;
 String lastError = "";
 uint32_t errorCount = 0;
+volatile uint32_t cloudOkMs = 0;            // millis() of the last frame the cloud accepted
+volatile uint32_t cloudFrames = 0;
+SemaphoreHandle_t errLock = nullptr;
+String cloudErrors[5];                      // errors waiting to be sent to the cloud
+int cloudErrorCount = 0;
 
 // ---------------------------------------------------------------- status LED
 void led(uint8_t r, uint8_t g, uint8_t b) {
@@ -82,7 +105,12 @@ void reportError(const String &msg) {
   Serial.println("ERROR: " + msg);
   String m = msg;
   m.replace("\"", "'");
+  m.replace("\\", "/");
   sendPacket("error", "{\"msg\":\"" + m + "\"}", "{}");
+  if (errLock && xSemaphoreTake(errLock, pdMS_TO_TICKS(50)) == pdTRUE) {
+    if (cloudErrorCount < 5) cloudErrors[cloudErrorCount++] = m;
+    xSemaphoreGive(errLock);
+  }
 }
 
 String okJson() {
@@ -223,6 +251,89 @@ void startServer() {
   httpd_register_uri_handler(server, &u4);
 }
 
+// ---------------------------------------------------------------- cloud upload (background task)
+bool cloudOnline() { return cloudOkMs && millis() - cloudOkMs < 5000; }
+
+String helloJson() {
+  String v = "{\"ip\":\"" + WiFi.localIP().toString() + "\",\"url\":\"http://" + WiFi.localIP().toString() +
+             "/stream\",\"sensor\":\"" + sensorName + "\",\"fps\":" + String(fps, 1) + ",\"rssi\":" +
+             String(WiFi.RSSI()) + ",\"streaming\":" + (streaming ? "true" : "false") + ",\"psram\":" +
+             String(ESP.getPsramSize() / 1024) + ",\"errors\":" + String(errorCount) + ",\"cloud_frames\":" +
+             String(cloudFrames) + "}";
+  String pk = "{\"packets\":[{\"type\":\"cam_hello\",\"src\":\"cam\",\"values\":" + v + ",\"ok\":" + okJson() + "}";
+  if (errLock && xSemaphoreTake(errLock, pdMS_TO_TICKS(50)) == pdTRUE) {
+    for (int i = 0; i < cloudErrorCount; i++)
+      pk += ",{\"type\":\"error\",\"src\":\"cam\",\"values\":{\"msg\":\"" + cloudErrors[i] + "\"}}";
+    cloudErrorCount = 0;
+    xSemaphoreGive(errLock);
+  }
+  return pk + "]}";
+}
+
+void cloudTask(void *) {
+  const String base = String(CLOUD_URL);
+  const bool tls = base.startsWith("https://");
+  WiFiClientSecure secure;
+  secure.setInsecure();                    // no certificate store on the board; the data is still encrypted
+  WiFiClient plain;
+  WiFiClient &client = tls ? (WiFiClient &)secure : plain;
+  HTTPClient http;
+  http.setReuse(true);                     // keep one connection open: no new TLS handshake per frame
+  http.setTimeout(6000);
+  http.setConnectTimeout(6000);
+  uint8_t *copy = (uint8_t *)(psramFound() ? ps_malloc(CLOUD_MAX_JPEG) : malloc(60 * 1024));
+  const size_t copyMax = psramFound() ? CLOUD_MAX_JPEG : 60 * 1024;
+  uint32_t lastHello = 0, lastFail = 0, fails = 0;
+  Serial.println("Cloud: " + base + "/api/cam?vest=" VEST_ID);
+  for (;;) {
+    uint32_t t0 = millis();
+    if (WiFi.status() != WL_CONNECTED) { http.end(); delay(1000); continue; }
+    if (t0 - lastHello >= CLOUD_HELLO_MS || lastHello == 0) {
+      lastHello = t0;
+      if (http.begin(client, base + "/api/cam?vest=" VEST_ID)) {
+        http.addHeader("Content-Type", "application/json");
+        int code = http.POST(helloJson());
+        if (code > 0) http.getString();
+        else http.end();
+      }
+    }
+    if (cameraOk && copy) {
+      size_t len = 0;
+      camera_fb_t *fb = esp_camera_fb_get();
+      if (fb) {                              // copy and give the buffer back at once: the stream keeps running
+        if (fb->len <= copyMax) { memcpy(copy, fb->buf, fb->len); len = fb->len; }
+        esp_camera_fb_return(fb);
+      }
+      if (len) {
+        String url = base + "/api/cam?vest=" VEST_ID "&fps=" + String(fps, 1) + "&rssi=" + String(WiFi.RSSI()) +
+                     "&sensor=" + sensorName + "&errors=" + String(errorCount);
+        int code = -1;
+        if (http.begin(client, url)) {
+          http.addHeader("Content-Type", "image/jpeg");
+          code = http.POST(copy, len);
+          if (code > 0) http.getString();     // read the answer so the connection can be used again
+        }
+        if (code >= 200 && code < 300) {
+          cloudOkMs = millis();
+          cloudFrames++;
+          fails = 0;
+        } else {
+          http.end();                         // drop the connection; the next frame opens a new one
+          fails++;
+          if (millis() - lastFail > 30000) {
+            lastFail = millis();
+            reportError("cloud upload failed (" + (code < 0 ? HTTPClient::errorToString(code) : "HTTP " + String(code)) +
+                        "): check CLOUD_URL in secrets.h and the internet on this Wi-Fi");
+          }
+          delay(min<uint32_t>(fails * 1000, 10000));
+        }
+      }
+    }
+    uint32_t used = millis() - t0;
+    if (used < CLOUD_FRAME_MS) delay(CLOUD_FRAME_MS - used);
+  }
+}
+
 // ---------------------------------------------------------------- Wi-Fi
 void connectWiFi() {
   WiFi.mode(WIFI_STA);
@@ -243,6 +354,7 @@ void connectWiFi() {
 
 // ---------------------------------------------------------------- main
 void setup() {
+  errLock = xSemaphoreCreateMutex();
   Serial.begin(115200);
   delay(300);
   Serial.println("\nVision Vest camera starting");
@@ -259,6 +371,11 @@ void setup() {
   }
   startServer();
   if (!cameraOk) reportError("camera not working: video is off, the rest keeps running");
+  if (strlen(CLOUD_URL) > 0) {
+    xTaskCreatePinnedToCore(cloudTask, "cloud", 12288, nullptr, 1, nullptr, 0);
+  } else {
+    Serial.println("Cloud dashboard off (CLOUD_URL is empty in secrets.h)");
+  }
 }
 
 void loop() {
@@ -292,10 +409,10 @@ void loop() {
     if (!cameraOk) reportError("camera not working");
   }
 
-  // LED: red = camera fault, blue blink = no Wi-Fi, green = streaming, dim green blink = waiting
+  // LED: red = camera fault, blue blink = no Wi-Fi, green = streaming (laptop or cloud), dim green blink = waiting
   if (!cameraOk) led(LED_BRIGHTNESS, 0, 0);
   else if (!up) led(0, 0, (now / 250) % 2 ? LED_BRIGHTNESS : 0);
-  else if (streaming) led(0, LED_BRIGHTNESS, 0);
+  else if (streaming || cloudOnline()) led(0, LED_BRIGHTNESS, 0);
   else led(0, (now / 1000) % 2 ? LED_BRIGHTNESS : 0, 0);
   delay(50);
 }

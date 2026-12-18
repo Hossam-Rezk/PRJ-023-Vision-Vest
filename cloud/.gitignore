@@ -1,0 +1,4 @@
+node_modules/
+public/ort/
+.vercel/
+test/dashboard.png

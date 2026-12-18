@@ -3,3 +3,6 @@
 #pragma once
 #define WIFI_SSID     ""
 #define WIFI_PASSWORD ""
+// Cloud dashboard (optional): your Vercel app address and the vest name. "" = off.
+#define CLOUD_URL     ""
+#define VEST_ID       "vest-1"

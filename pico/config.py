@@ -59,10 +59,20 @@ ACK_TIMEOUT_MS = 5000       # no ack for 5 s -> go back to broadcasting
 WIFI_RETRY_MS = 15000       # not connected after 15 s -> start the connection again
 WIFI_POWER_SAVE = False     # False = lowest delay (uses a few mA more)
 
+# --------------------------------------------------------------------------- cloud dashboard (Vercel, HTTPS)
+# The Pico also sends its packets to the cloud dashboard, so a phone anywhere can show the vest and speak.
+# The address and the vest ID normally come from secrets.py (`setup.bat wifi` asks for them).
+# CLOUD_URL = None switches the cloud off; the buzzer and the laptop link work the same either way.
+CLOUD_URL = "https://vision-vest.vercel.app"   # used when secrets.py has no CLOUD_URL
+VEST_ID = "vest-1"          # used when secrets.py has no VEST_ID. Open the dashboard with ?vest=<this>
+CLOUD_EVERY_MS = 250        # one HTTPS request every 250 ms carries the last 2-3 distance packets
+CLOUD_TIMEOUT_MS = 4000     # no answer for this long -> reconnect
+CLOUD_ONLINE_MS = 5000      # the LED stays on while the cloud answered within this time
+
 # --------------------------------------------------------------------------- safety and debug
 # The watchdog restarts the Pico if the program ever hangs. It is only switched on when the Pico
 # runs from the battery (no USB), so it never interrupts setup.bat copying files over USB.
 USE_WATCHDOG = True
-WATCHDOG_MS = 5000
+WATCHDOG_MS = 8000         # > the slowest step: opening the cloud connection (DNS + TLS, up to ~6 s)
 
 DEBUG = True               # True = print readings and errors on the USB console (Thonny / mpremote)

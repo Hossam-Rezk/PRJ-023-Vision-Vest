@@ -127,6 +127,7 @@ network.WLAN, network.STA_IF = WLAN, 0
 sys.modules["network"] = network
 secrets = types.ModuleType("secrets")
 secrets.WIFI_SSID, secrets.WIFI_PASSWORD = "SimNet", "password"
+secrets.CLOUD_URL = ""            # no internet in this test: tests/cloud_test.py covers the cloud link
 sys.modules["secrets"] = secrets
 
 

@@ -3,6 +3,8 @@
 # Nothing here ever waits: poll() is called from the main loop, so the buzzer keeps working while
 # Wi-Fi connects, drops or is missing altogether.
 #
+# The same packets also go to the cloud dashboard over HTTPS when CLOUD_URL is set (cloud.py).
+#
 # Discovery: packets go to the network's broadcast address until the laptop answers with an "ack".
 # From then on they go straight to the laptop's IP. No ack for ACK_TIMEOUT_MS -> broadcast again.
 #
@@ -10,6 +12,8 @@
 import time
 import json
 import socket
+
+from cloud import Cloud
 
 try:
     import network
@@ -46,6 +50,7 @@ class Link:
         self.send_fail = 0
         self.just_connected = False        # main.py reads this to play the "connected" beeps
         self.last_status = None
+        self.cloud = Cloud(cfg, self.error)   # HTTPS to the cloud dashboard (off unless CLOUD_URL is set)
         if network is None:
             self.error("network module missing: this Pico has no Wi-Fi")
         elif not WIFI_SSID:
@@ -177,12 +182,13 @@ class Link:
 
     # ------------------------------------------------------------------ sending
     def send(self, kind, values, ok):
-        """Send one packet. Returns True if it left the Pico."""
+        """Send one packet (UDP to the laptop, and queued for the cloud). Returns True if it left the Pico."""
         if not self.connected or self.sock is None:
             return False
         self.seq += 1
         pkt = {"type": kind, "src": "pico", "seq": self.seq, "ts": time.ticks_ms(),
                "values": values, "ok": ok}
+        self.cloud.add(pkt)
         fixed = getattr(self.cfg, "LAPTOP_IP", None)
         dest = self.laptop or ((fixed, self.cfg.LAPTOP_PORT) if fixed else (self.broadcast, self.cfg.LAPTOP_PORT))
         try:

@@ -35,7 +35,7 @@ TOOLS = os.path.join(ROOT, "tools")
 sys.path.insert(0, HERE)
 import settings as S  # noqa: E402
 
-PICO_FILES = ["config.py", "sensors.py", "alerts.py", "net.py", "secrets.py", "main.py"]  # main.py last
+PICO_FILES = ["config.py", "sensors.py", "alerts.py", "cloud.py", "net.py", "secrets.py", "main.py"]  # main.py last
 ESP32_URL = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 ESP32_FQBN = "esp32:esp32:esp32s3"
 ESP32_OPTIONS = {"FlashSize": "16M", "PSRAM": "opi", "PartitionScheme": "huge_app",
@@ -135,38 +135,70 @@ def run(cmd, timeout=None, show=True, cwd=None):
 
 
 # ============================================================================ Wi-Fi
-def read_wifi():
+DEFAULT_CLOUD_URL = "https://vision-vest.vercel.app"   # the Vision Vest cloud dashboard (Vercel)
+SECRET_KEYS = ("WIFI_SSID", "WIFI_PASSWORD", "CLOUD_URL", "VEST_ID")
+
+
+def read_secrets():
     path = os.path.join(PICO_DIR, "secrets.py")
     vals = {}
     if os.path.exists(path):
         for line in open(path, encoding="utf-8"):
-            m = re.match(r'\s*(WIFI_SSID|WIFI_PASSWORD)\s*=\s*(.+)$', line)
+            m = re.match(r'\s*(%s)\s*=\s*(.+)$' % "|".join(SECRET_KEYS), line)
             if m:
                 try:
                     vals[m.group(1)] = eval(m.group(2), {})   # our own file: a plain string literal
                 except Exception:
                     pass
-    return vals.get("WIFI_SSID", ""), vals.get("WIFI_PASSWORD", "")
+    return vals
+
+
+def read_wifi():
+    v = read_secrets()
+    return v.get("WIFI_SSID", ""), v.get("WIFI_PASSWORD", "")
 
 
 def c_string(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def write_wifi(ssid, pw):
+def write_wifi(ssid, pw, cloud_url=DEFAULT_CLOUD_URL, vest_id="vest-1"):
     with open(os.path.join(PICO_DIR, "secrets.py"), "w", encoding="utf-8") as f:
-        f.write("# written by setup.bat - Wi-Fi for the Pico. Run 'setup.bat wifi' to change it.\n")
+        f.write("# written by setup.bat - Wi-Fi and cloud dashboard for the Pico. Run 'setup.bat wifi' to change it.\n")
         f.write("WIFI_SSID = %r\nWIFI_PASSWORD = %r\n" % (ssid, pw))
+        f.write("CLOUD_URL = %r     # \"\" = no cloud dashboard\nVEST_ID = %r\n" % (cloud_url, vest_id))
     with open(os.path.join(CAM_DIR, "secrets.h"), "w", encoding="utf-8") as f:
-        f.write("// written by setup.bat - Wi-Fi for the camera. Run 'setup.bat wifi' to change it.\n")
+        f.write("// written by setup.bat - Wi-Fi and cloud dashboard for the camera. Run 'setup.bat wifi' to change it.\n")
         f.write("#pragma once\n#define WIFI_SSID     %s\n#define WIFI_PASSWORD %s\n" % (c_string(ssid), c_string(pw)))
+        f.write("#define CLOUD_URL     %s   // \"\" = no cloud dashboard\n#define VEST_ID       %s\n"
+                % (c_string(cloud_url), c_string(vest_id)))
+
+
+def ask_cloud(v):
+    info("Cloud dashboard: the Pico and the camera also send to a website, so any phone can show the vest")
+    info("and speak the directions. Press Enter for the default, or type - to switch it off.")
+    url = ask("Cloud dashboard address", v.get("CLOUD_URL") or DEFAULT_CLOUD_URL).strip().rstrip("/")
+    if url in ("-", "off", "none"):
+        url = ""
+    elif not url.startswith(("https://", "http://")):
+        url = "https://" + url
+    while True:
+        vest = ask("Vest ID (letters, digits, - or _; open the dashboard with ?vest=<this>)", v.get("VEST_ID") or "vest-1")
+        if re.match(r"^[A-Za-z0-9_-]{3,40}$", vest):
+            break
+        info("3 to 40 letters, digits, - or _ please")
+    return url, vest
 
 
 def step_wifi(force=False):
     title("Step 1 - Wi-Fi network (the Pico, the camera and this laptop all join it)")
-    ssid, pw = read_wifi()
+    v = read_secrets()
+    ssid, pw = v.get("WIFI_SSID", ""), v.get("WIFI_PASSWORD", "")
+    has_cloud = "CLOUD_URL" in v and "VEST_ID" in v
     if ssid and not force:
         ok('Wi-Fi already set: "%s"' % ssid)
+        if has_cloud:
+            ok("cloud dashboard: %s  vest %s" % (v["CLOUD_URL"] or "off", v["VEST_ID"]))
         if not yes("Keep it?"):
             ssid = ""
     if not ssid or force:
@@ -177,10 +209,17 @@ def step_wifi(force=False):
             if ssid:
                 break
         pw = ask("Wi-Fi password (8 or more characters)", pw)
-        write_wifi(ssid, pw)
+        url, vest = ask_cloud(v)
+        write_wifi(ssid, pw, url, vest)
         ok("saved in pico/secrets.py and esp32cam/secrets.h")
+        if url:
+            ok("dashboard: %s/?vest=%s" % (url, vest))
+    elif not has_cloud:
+        url, vest = ask_cloud(v)
+        write_wifi(ssid, pw, url, vest)
+        ok("cloud settings added to pico/secrets.py and esp32cam/secrets.h")
     elif not os.path.exists(os.path.join(CAM_DIR, "secrets.h")):
-        write_wifi(ssid, pw)
+        write_wifi(ssid, pw, v["CLOUD_URL"], v["VEST_ID"])
     return record("Wi-Fi settings", True, ssid)
 
 

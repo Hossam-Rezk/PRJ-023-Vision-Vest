@@ -2,6 +2,7 @@
 #
 #   ultrasonic ping every 60 ms -> median filter -> buzzer (local fail-safe, no Wi-Fi needed)
 #                                                -> UDP packet to the laptop every 100 ms
+#                                                -> HTTPS to the cloud dashboard (if CLOUD_URL is set)
 #   battery voltage every second, heartbeat every second, errors forwarded to the laptop log.
 import time
 import machine
@@ -12,7 +13,7 @@ from sensors import Ultrasonic, Battery
 from alerts import Alerts
 from net import Link
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 
 def usb_powered():
@@ -51,6 +52,10 @@ def main(max_loops=None):
     wdt = None
     if cfg.USE_WATCHDOG and not usb_powered():
         wdt = machine.WDT(timeout=cfg.WATCHDOG_MS)
+
+    def feed():
+        if wdt:
+            wdt.feed()
     if cfg.DEBUG:
         print("Vision Vest Pico", VERSION, "| watchdog", "on" if wdt else "off (USB power)")
 
@@ -88,6 +93,8 @@ def main(max_loops=None):
             alerts.update(now, reading.dist_cm, reading.ok, batt.state)
 
             link.poll(now)
+            # cloud dashboard: a new HTTPS connection is only opened while the buzzer is silent
+            link.cloud.poll(now, link.connected, alerts.mode == "silent", feed)
             if link.just_connected:
                 link.just_connected = False
                 alerts.wifi_connected()
@@ -109,10 +116,10 @@ def main(max_loops=None):
                            "batt_state": batt.state, "rssi": link.rssi(), "errors": link.error_count,
                            "fw": VERSION, "watchdog": wdt is not None},
                           {"ultrasonic": reading.ok, "battery": batt.ok, "wifi": link.connected,
-                           "laptop": link.laptop is not None})
+                           "laptop": link.laptop is not None, "cloud": link.cloud.online(now)})
 
-            # status LED: fast blink = no Wi-Fi, slow blink = Wi-Fi but no laptop, on = laptop found
-            if link.laptop:
+            # status LED: fast blink = no Wi-Fi, slow blink = Wi-Fi but no laptop / cloud, on = connected
+            if link.laptop or link.cloud.online(now):
                 led.value(1)
             elif link.connected:
                 led.value(1 if (now // 500) % 2 else 0)
@@ -122,7 +129,8 @@ def main(max_loops=None):
             if cfg.DEBUG and due(now, t_print):
                 t_print = time.ticks_add(now, 1000)
                 print("dist", reading.dist_cm, reading.status, "| batt", batt.volts and round(batt.volts, 2),
-                      batt.state, "| wifi", link.connected, "| laptop", link.laptop)
+                      batt.state, "| wifi", link.connected, "| laptop", link.laptop,
+                      "| cloud", link.cloud.online(now) if link.cloud.enabled else "off")
         except Exception as e:          # never let one error stop the buzzer
             link.error("main loop: %r" % e)
             time.sleep_ms(20)
