@@ -77,7 +77,7 @@ async function getFile(path, want) {
 
 if (!("serial" in navigator)) {
   $("noSerial").hidden = false;
-  for (const b of ["picoBtn", "picoAnyBtn", "camBtn", "camCfgBtn"]) $(b).disabled = true;
+  for (const b of ["picoBtn", "picoAnyBtn", "camBtn", "camCfgBtn", "usbPicoBtn", "usbCamBtn"]) $(b).disabled = true;
 }
 
 // ------------------------------------------------------------------------------------------- Pico
@@ -88,14 +88,32 @@ function secretsPy(s) {
 }
 
 $("picoMpyBtn").onclick = () => { $("mpyBox").hidden = !$("mpyBox").hidden; };
+function mpyBoardId() { const r = document.querySelector('input[name="mpyBoard"]:checked'); return r ? r.value : "pico2w"; }
+async function mpyBoard() {
+  const m = await getManifest();
+  return m.micropython.boards.find(b => b.id === mpyBoardId()) || m.micropython.boards[0];
+}
+async function updateMpyLink() {
+  try {
+    const b = await mpyBoard();
+    $("mpyLink").href = "/firmware/" + b.file; $("mpyLink").download = b.file; $("mpyDrive").textContent = b.drive;
+  } catch {}
+}
+for (const r of document.querySelectorAll('input[name="mpyBoard"]')) r.onchange = updateMpyLink;
+function selectMpyBoard(id) {
+  const r = document.querySelector(`input[name="mpyBoard"][value="${id}"]`);
+  if (r) { r.checked = true; updateMpyLink(); }
+}
+
 $("mpySaveBtn").onclick = async () => {
   const log = logger("picoLog");
+  let b;
   try {
-    const m = await getManifest();
+    b = await mpyBoard();
     if (!window.showSaveFilePicker) { $("mpyLink").click(); return; }
-    log("Downloading MicroPython " + m.micropython.version + " ...");
-    const data = await getFile("/firmware/" + m.micropython.file, m.micropython.sha256);
-    const h = await window.showSaveFilePicker({ suggestedName: "micropython-pico2w.uf2",
+    log("Downloading MicroPython " + (await getManifest()).micropython.version + " for the " + b.name + " ...");
+    const data = await getFile("/firmware/" + b.file, b.sha256);
+    const h = await window.showSaveFilePicker({ suggestedName: b.file,
       types: [{ description: "Pico firmware", accept: { "application/octet-stream": [".uf2"] } }] });
     const w = await h.createWritable();
     await w.write(data);
@@ -103,9 +121,57 @@ $("mpySaveBtn").onclick = async () => {
     log("MicroPython saved. The Pico restarts by itself. Wait 5 s, then click Install on the Pico.");
   } catch (e) {
     if (e.name === "AbortError") return;
-    log("Could not save there (" + e.message + "). Use \"download it\" and drag the file onto the RP2350 drive.");
+    // Chrome writes a temporary file and renames it at the end. On the Pico's drive the board has already
+    // flashed and restarted by then, so the drive is gone and Chrome reports an error although it worked.
+    log("Chrome reports: " + e.message);
+    log("If the " + (b ? b.drive : "Pico") + " drive has disappeared, it WORKED: wait 5 s and click Install on the Pico. " +
+        "If the drive is still there, use \"download it\" and drag the file onto the drive.");
   }
 };
+
+// ------------------------------------------------------------------------------------------- USB check
+// Web Serial only lists devices that have a serial port (COM port). WebUSB lists every USB device, so it
+// can tell a Pico in BOOTSEL mode, a Pico without MicroPython, or a base board without a driver.
+const USB_KNOWN = [
+  [0x2e8a, 0x000f, "pico", "A Pico 2 W in BOOTSEL mode (the RP2350 drive). It has no MicroPython running.",
+    "Use Put MicroPython on the Pico below with Pico 2 W selected, then Install on the Pico.", "pico2w"],
+  [0x2e8a, 0x0003, "pico", "A Pico W (or Pico) with the older RP2040 chip, in BOOTSEL mode (the RPI-RP2 drive).",
+    "This board needs the Pico W MicroPython: choose Pico W below and save it onto the RPI-RP2 drive. The Pico 2 W file does nothing on it.", "picow"],
+  [0x2e8a, 0x0005, "pico", "A Pico running MicroPython. It should be in the Install on the Pico list.",
+    "If it is not: close Thonny and other tabs that use it, unplug and plug it in, and try again (or Show all ports)."],
+  [0x2e8a, null, "pico", "A Pico running other firmware (not MicroPython).",
+    "Put MicroPython on it: hold BOOTSEL while plugging it in, then follow Put MicroPython on the Pico below."],
+  [0x1a86, null, "cam", "A CH340 / CH9102 USB-serial chip: the camera's programmer base board.",
+    "If it is not in the Install on the camera list, Windows has no driver for it yet: open Settings > Windows Update > Advanced options > Optional updates > Driver updates and install the WCH / USB-SERIAL CH340 driver (or the CH341SER driver from wch-ic.com), then unplug and plug it in."],
+  [0x10c4, null, "cam", "A CP210x USB-serial chip (Silicon Labs).", "If it is not in the camera list, install the CP210x driver from silabs.com, then plug it in again."],
+  [0x0403, null, "cam", "An FTDI USB-serial chip.", "If it is not in the camera list, install the FTDI VCP driver, then plug it in again."],
+  [0x303a, null, "cam", "The ESP32-S3's own USB port.", "This works too: in Install on the camera choose it from the list (or press the button again and pick any port)."],
+];
+async function usbCheck(out) {
+  const box = $(out);
+  box.hidden = false;
+  if (!navigator.usb) { box.innerHTML = "<p>This browser cannot list USB devices. Use Chrome or Edge on a computer.</p>"; return; }
+  box.innerHTML = "<p>In the list that opens, choose the board you plugged in (unplug and plug it in again to see which line it is).</p>";
+  let d;
+  try { d = await navigator.usb.requestDevice({ filters: [] }); }
+  catch {
+    box.innerHTML = "<p><strong>No USB device was chosen.</strong> If the list was empty or did not change when you plugged the board in, " +
+      "the computer does not see it at all: use another USB cable (many only charge) or another USB socket.</p>";
+    return;
+  }
+  const hex = n => n.toString(16).padStart(4, "0").toUpperCase();
+  const k = USB_KNOWN.find(([v, p]) => v === d.vendorId && (p === null || p === d.productId));
+  const name = [d.manufacturerName, d.productName].filter(Boolean).join(" ") || "unknown device";
+  if (!k) {
+    box.innerHTML = `<p><strong>${esc(name)}</strong> (USB ID ${hex(d.vendorId)}:${hex(d.productId)}) is not a Pico or a camera board. Choose the board you plugged in.</p>`;
+    return;
+  }
+  box.innerHTML = `<p><strong>${esc(k[3])}</strong> <span class="sub">(${esc(name)}, USB ID ${hex(d.vendorId)}:${hex(d.productId)})</span></p><p>${esc(k[4])}</p>`;
+  if (k[5]) { selectMpyBoard(k[5]); $("mpyBox").hidden = false; }
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+$("usbPicoBtn").onclick = () => usbCheck("usbPicoOut");
+$("usbCamBtn").onclick = () => usbCheck("usbCamOut");
 
 $("picoBtn").onclick = () => installPico(true);
 $("picoAnyBtn").onclick = () => installPico(false);
@@ -272,4 +338,5 @@ async function installCamera(flash) {
   }
 }
 
+updateMpyLink();
 window.__setup = { settings, secretsPy };       // for tests

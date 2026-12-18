@@ -103,18 +103,24 @@
         <li>Nothing appears at all when you plug it in? Try another USB cable: many cables only charge.</li>
         <li>Close <b>Thonny</b> and any other page or program that uses the Pico.</li>
         <li>Still empty? <button id="picoAnyBtn">Show all ports</button> and choose the Pico's COM port.</li>
+        <li>Not sure what is wrong? <button id="usbPicoBtn">USB check</button> lists every USB device, also one
+          that has no port, and tells you what it is and what to do.</li>
       </ol>
+      <div class="note" id="usbPicoOut" hidden></div>
     </div>
     <div class="note" id="mpyBox" hidden>
       <p><strong>Put MicroPython on the Pico (only once, for a new Pico):</strong></p>
       <ol>
-        <li>Unplug the Pico. Hold its <b>BOOTSEL</b> button, plug it in, then let go. A drive called <b>RP2350</b> appears.</li>
-        <li>Click <b>Save MicroPython to the Pico</b> and save the file <b>onto the RP2350 drive</b>.
-          The drive disappears by itself when it is done: that is normal.</li>
+        <li>Unplug the Pico. Hold its <b>BOOTSEL</b> button, plug it in, then let go. A drive appears:
+          <b>RP2350</b> for a Pico 2 W, <b>RPI-RP2</b> for an older Pico W.</li>
+        <li>Choose the board: <label style="display:inline"><input type="radio" name="mpyBoard" value="pico2w" checked> Pico 2 W (drive RP2350)</label>
+          &nbsp; <label style="display:inline"><input type="radio" name="mpyBoard" value="picow"> Pico W (drive RPI-RP2)</label></li>
+        <li>Click <b>Save MicroPython to the Pico</b> and save the file <b>onto that drive</b>.
+          The drive disappears by itself when it is done: that is normal (Chrome may then say the save failed: ignore it).</li>
         <li>Wait 5 seconds, then click <b>Install on the Pico</b> above.</li>
       </ol>
       <div class="row"><button class="primary" id="mpySaveBtn">Save MicroPython to the Pico</button>
-        <span class="sub">or <a id="mpyLink" href="/firmware/micropython-pico2w.uf2" download="micropython-pico2w.uf2" style="color:var(--blue)">download it</a> and drag it onto the RP2350 drive</span></div>
+        <span class="sub">or <a id="mpyLink" href="/firmware/micropython-pico2w.uf2" download="micropython-pico2w.uf2" style="color:var(--blue)">download it</a> and drag it onto the <span id="mpyDrive">RP2350</span> drive</span></div>
     </div>
     <div class="bar" id="picoBarWrap" hidden><i id="picoBar"></i></div>
     <ul class="checks" id="picoChecks" hidden>
@@ -135,7 +141,9 @@
     <div class="row">
       <button class="primary" id="camBtn">Install on the camera</button>
       <button id="camCfgBtn" title="The camera already has the Vision Vest firmware: only send the Wi-Fi and vest ID">Only send the Wi-Fi settings</button>
+      <button id="usbCamBtn" title="The camera is not in the list? Find out why">USB check</button>
     </div>
+    <div class="note" id="usbCamOut" hidden></div>
     <div class="bar" id="camBarWrap" hidden><i id="camBar"></i></div>
     <ul class="checks" id="camChecks" hidden>
       <li><span class="dot" id="cc1"></span>firmware written</li>

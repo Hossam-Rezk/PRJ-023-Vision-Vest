@@ -70,6 +70,11 @@ await page.addInitScript(() => {
       async setSignals() {}, getInfo() { return { usbVendorId: which === "pico" ? 0x2e8a : 0x1a86 }; },
     };
   }
+  window.__usbNext = null;
+  Object.defineProperty(navigator, "usb", { value: { requestDevice: async () => {
+    if (!window.__usbNext) throw new DOMException("No device selected.", "NotFoundError");
+    return window.__usbNext;
+  } } });
   Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [],
     requestPort: async opts => {
       window.__lastFilters = opts && opts.filters;
@@ -92,6 +97,25 @@ await page.click("#picoAnyBtn");
 await page.waitForTimeout(300);
 check(await page.evaluate(() => window.__lastFilters === undefined), "Show all ports: asks without the USB ID filter");
 await page.evaluate(() => { window.__nextPort = "pico"; });
+
+// ---- USB check: tells what is plugged in, also boards that have no serial port
+await page.evaluate(() => { window.__usbNext = { vendorId: 0x2e8a, productId: 0x0003, productName: "RP2 Boot" }; });
+await page.click("#usbPicoBtn"); await page.waitForTimeout(300);
+const u1 = await page.textContent("#usbPicoOut");
+check(/RP2040/.test(u1) && await page.isChecked('input[name="mpyBoard"][value="picow"]') &&
+      (await page.getAttribute("#mpyLink", "href")) === "/firmware/micropython-picow.uf2",
+  "USB check: old Pico W in BOOTSEL -> picks the Pico W MicroPython", u1.slice(0, 90));
+await page.evaluate(() => { window.__usbNext = { vendorId: 0x2e8a, productId: 0x000f, productName: "RP2350 Boot" }; });
+await page.click("#usbPicoBtn"); await page.waitForTimeout(300);
+check(await page.isChecked('input[name="mpyBoard"][value="pico2w"]') && /RP2350/.test(await page.textContent("#mpyDrive")),
+  "USB check: Pico 2 W in BOOTSEL -> picks the Pico 2 W MicroPython");
+await page.evaluate(() => { window.__usbNext = { vendorId: 0x1a86, productId: 0x7523, productName: "USB Serial" }; });
+await page.click("#usbCamBtn"); await page.waitForTimeout(300);
+check(/CH340/.test(await page.textContent("#usbCamOut")) && /driver/.test(await page.textContent("#usbCamOut")),
+  "USB check: camera base board without a port -> install the CH340 driver");
+await page.evaluate(() => { window.__usbNext = null; });
+await page.click("#usbCamBtn"); await page.waitForTimeout(300);
+check(/another USB cable/.test(await page.textContent("#usbCamOut")), "USB check: nothing chosen -> check the cable");
 
 // ---- Pico
 await page.click("#picoBtn");

@@ -35,11 +35,17 @@ const out = {
   // (git) uses its own copies of the pages; an upload of only the small files gets them from `commit`.
   assets: [...VOICE.map(k => ({ dst: "voice/" + k + ".mp3", ...file("cloud/public/voice/" + k + ".mp3") })),
            ...SITE.map(f => ({ dst: f, site: true, ...file("cloud/public/" + f) }))],
+  // MicroPython for each Pico model (the setup page saves it onto the board's BOOTSEL drive)
   micropython: {
     version: "1.29.0",
-    url: "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
-    size: 1774080,
-    sha256: "c49c7ed93eb7eeaaa78436b17bd4329e5d4ccbaebc1e79503ad75e0a29c4530e",
+    boards: [
+      { id: "pico2w", name: "Pico 2 W (RP2350)", drive: "RP2350", file: "micropython-pico2w.uf2", size: 1774080,
+        url: "https://micropython.org/resources/firmware/RPI_PICO2_W-20260824-v1.29.0.uf2",
+        sha256: "c49c7ed93eb7eeaaa78436b17bd4329e5d4ccbaebc1e79503ad75e0a29c4530e" },
+      { id: "picow", name: "Pico W (RP2040)", drive: "RPI-RP2", file: "micropython-picow.uf2", size: 1811456,
+        url: "https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2",
+        sha256: "f918c0a082c6daf53e27998b7f990ba5f065db2e298b21a34024532a20786794" },
+    ],
   },
 };
 writeFileSync(join(CLOUD, "firmware.json"), JSON.stringify(out, null, 2) + "\n");

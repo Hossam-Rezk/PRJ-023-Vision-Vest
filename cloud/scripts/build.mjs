@@ -72,17 +72,20 @@ for (const a of FW.assets || []) {
   if (existsSync(dst) && (a.site || sha(readFileSync(dst)) === a.sha256)) { console.log("[OK] " + a.dst + " (repo)"); continue; }
   await place(a.src, dst, a.sha256, raw(a.src));     // not uploaded: the copy at the pinned commit
 }
-try {
-  await place("-", join(FWDIR, "micropython-pico2w.uf2"), FW.micropython.sha256, FW.micropython.url);
-} catch (e) {
-  if (process.env.VERCEL) throw e;              // on Vercel the setup page needs it: fail the build
-  console.log("[WARN] MicroPython not downloaded (" + (e.cause ? e.cause.code : e.message) + "): local build only, the setup page's 'new Pico' button will not work here");
+for (const b of FW.micropython.boards) {
+  try {
+    await place("-", join(FWDIR, b.file), b.sha256, b.url);
+  } catch (e) {
+    if (process.env.VERCEL) throw e;            // on Vercel the setup page needs it: fail the build
+    console.log("[WARN] MicroPython " + b.id + " not downloaded (" + (e.cause ? e.cause.code : e.message) + "): local build only");
+  }
 }
 writeFileSync(join(FWDIR, "manifest.json"), JSON.stringify({
   pico: { version: FW.pico.version, files: FW.pico.files.map(({ name, size, sha256 }) => ({ name, size, sha256 })) },
   esp32cam: { version: FW.esp32cam.version, chip: FW.esp32cam.chip,
               parts: FW.esp32cam.parts.map(({ name, offset, size, sha256 }) => ({ name, offset, size, sha256 })) },
-  micropython: { version: FW.micropython.version, file: "micropython-pico2w.uf2", size: FW.micropython.size, sha256: FW.micropython.sha256 },
+  micropython: { version: FW.micropython.version,
+                 boards: FW.micropython.boards.map(({ id, name, drive, file, size, sha256 }) => ({ id, name, drive, file, size, sha256 })) },
   commit: FW.commit,
 }, null, 2));
 console.log("[OK] firmware/manifest.json");
