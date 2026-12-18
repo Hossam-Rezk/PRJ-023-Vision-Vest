@@ -26,7 +26,59 @@ speaks "Stop", "Go left", "Go right" or "Path clear".
 | 2 | **Set it up** (once) | Double-click **`setup.bat`** (Linux/macOS: `./setup.sh`). |
 | 3 | **Start it** (every time) | Double-click **`start.bat`** (Linux/macOS: `./start.sh`). |
 
-**No hardware yet?** Run `start.bat --demo`.
+**No hardware yet?** Run `start.bat --demo`, or open **https://vision-vest.vercel.app/?source=demo**.
+
+## Cloud dashboard (Vercel): https://vision-vest.vercel.app
+
+The vest can also run **without a laptop**. The Pico and the camera send their data over Wi-Fi and the
+internet to the cloud dashboard. Any phone or laptop that opens the page runs **YOLO11n in the browser**,
+applies the same navigation rules and **speaks** the directions.
+
+```
+ Pico 2 W ----- HTTPS, distance 4 requests/s ------>  vision-vest.vercel.app  <---- phone / laptop browser:
+ ESP32-S3-CAM - HTTPS, 2.5 frames/s + status ------>   /api/pico  /api/cam          YOLO11n (ONNX, in the page)
+                                                        /api/state                  + distance -> rules -> voice
+```
+
+1. Run `setup.bat wifi`. Press Enter to keep the default dashboard address (`https://vision-vest.vercel.app`)
+   and choose a **vest ID**, for example `vest-1`. Then run `setup.bat pico` and `setup.bat esp32`.
+   - The Wi-Fi network must have internet (a phone hotspot is fine).
+2. On a phone or laptop, open **https://vision-vest.vercel.app/?vest=vest-1** (your vest ID) and press **Start**.
+   - The first start downloads the 11 MB model. After that it is cached.
+   - Keep the page in front, with the screen on: phones pause pages that are in the background.
+3. The page has three picture sources (top right):
+   - **Vest camera**: the ESP32 frames, through the cloud.
+   - **This device's camera**: the phone's own camera, with the Pico distance from the cloud.
+   - **Demo**: no hardware, a scripted 32-second walk.
+
+How it fits with the rest:
+- The **buzzer** still runs on the Pico alone. It does not need Wi-Fi, the cloud or the page.
+- The **laptop** (`start.bat`) still works on the same Wi-Fi as before. The Pico sends UDP to the laptop and
+  HTTPS to the cloud at the same time.
+- The Pico LED is **steady** when the laptop *or* the cloud answers. The camera LED is **green** when it streams
+  to the laptop *or* uploads to the cloud.
+- The Pico opens its HTTPS connection **only while the buzzer is silent**, because opening it takes up to
+  about 1.5 s. After that the connection stays open and nothing waits.
+- Anyone who knows the vest ID can see the vest's data. Pick an ID that is hard to guess if that matters.
+  The devices do not check the server's certificate (they have no certificate store), but the data is encrypted.
+- Delay: about 0.5-1.5 s from the camera to the spoken word, more on a slow hotspot.
+- Free Vercel plan: every request counts. The vest makes about 6.5 requests per second (about 23,000 per hour)
+  and each open dashboard makes 4 per second. Watch the usage page in Vercel if you run it for many hours.
+
+| What | Where |
+|---|---|
+| The web app (page, API, model) | `cloud/`: `public/index.html`, `public/app.js`, `public/nav.js`, `lib/core.js`, `api/*.js` |
+| The model weights | `cloud/public/models/yolo11n.onnx` (YOLO11n, COCO, 80 classes; the build checks its SHA-256) |
+| Pico HTTPS uploader | `pico/cloud.py`; settings `CLOUD_URL`, `VEST_ID`, `CLOUD_EVERY_MS` in `pico/config.py` / `secrets.py` |
+| Camera uploader | `esp32cam/esp32cam.ino` (`cloudTask`); `CLOUD_URL`, `VEST_ID` in `secrets.h`, `CLOUD_FRAME_MS` in the sketch |
+| Run the web app locally | `cd cloud && npm install && npm run build && node scripts/dev.mjs` → http://localhost:3000 |
+| Deploy your own copy | Import the repo in Vercel with **Root Directory = `cloud`**, or `cd cloud && npx vercel --prod` |
+
+Tests for the cloud part:
+- `python tests/cloud_test.py`: the real `pico/cloud.py` against the live site (11 checks).
+- `cd cloud && node scripts/test_nav.mjs`: the browser's rules give the same answers as `navigator.py` (17 cases).
+- `cd cloud && node scripts/test_browser.mjs https://vision-vest.vercel.app`: a fake Pico and camera
+  (`scripts/sim_devices.mjs`) send to the site, and Chromium checks YOLO, distance and command (needs Playwright).
 
 ## What `setup.bat` does
 
@@ -96,6 +148,7 @@ every error the Pico or the camera reports.
 | `pico/config.py` | `BATTERY_LOW_V` | 3.40 | Battery-low warning. Keep it the same as in `laptop/settings.py`. |
 | `pico/config.py` | `LAPTOP_IP` | None | Only if automatic discovery fails (some networks block broadcasts). |
 | `pico/config.py` | `DEBUG` | True | Prints readings and errors on the USB console. |
+| `pico/secrets.py` | `CLOUD_URL`, `VEST_ID` | vision-vest.vercel.app, vest-1 | Cloud dashboard address and vest name (`setup.bat wifi`). `CLOUD_URL = ""` switches the cloud off. |
 | `esp32cam/esp32cam.ino` | `CAM_FRAME_SIZE`, `CAM_JPEG_QUALITY` | VGA, 14 | Use QVGA if the camera resets ("Brownout") or the video lags. |
 | `esp32cam/esp32cam.ino` | `WIFI_TX_POWER` | 15 dBm | Lower it to 11 dBm against brownouts. Raise it for range. |
 | `esp32cam/esp32cam.ino` | `CAM_VFLIP`, `CAM_HMIRROR` | 0, 0 | Set them if the picture is upside down or mirrored. |
@@ -124,13 +177,13 @@ After you change a setting:
 
 **Pico LED:**
 - Fast blink: no Wi-Fi.
-- Slow blink: Wi-Fi is up but the laptop has not answered.
-- Steady: connected to the laptop.
+- Slow blink: Wi-Fi is up but neither the laptop nor the cloud has answered.
+- Steady: connected to the laptop or to the cloud dashboard.
 
 **Camera RGB LED:**
 - Blue blink: joining the Wi-Fi.
 - Dim green blink: waiting for the laptop.
-- Green: streaming.
+- Green: streaming to the laptop or uploading to the cloud.
 - Red: camera fault.
 
 ## Spoken commands (laptop)
@@ -181,6 +234,7 @@ How the devices find each other:
 | Web dashboard (17 checks) | no | `.venv\Scripts\python tests\web_test.py` |
 | YOLO weights: load, known picture, speed | no | `.venv\Scripts\python tests\model_test.py` |
 | YOLO accuracy (mAP) at imgsz 320 and 640 | no (internet once) | `.venv\Scripts\python tests\model_test.py --map` |
+| Pico cloud uploader against the live dashboard | no (internet) | `.venv\Scripts\python tests\cloud_test.py` |
 | Pico: buzzer, 30 cm / 100 cm, battery | Pico | `setup.bat test-pico` |
 | Laptop receives the Pico's packets | Pico + Wi-Fi | `.venv\Scripts\python tests\link_test.py` |
 | Camera stream and frames per second | camera + Wi-Fi | `.venv\Scripts\python tests\stream_test.py` |
@@ -192,6 +246,9 @@ Each test prints PASS or FAIL. Stop `start.bat` before you run `link_test` or `s
 
 | Problem | Fix |
 |---|---|
+| Dashboard says "Pico: never seen" | The vest ID in the page must match `VEST_ID` (`setup.bat wifi`). The Wi-Fi needs internet. On the Pico console (Thonny) look for `Cloud:` lines. |
+| Dashboard: "Waiting for the vest camera" | Check the camera LED is green and its serial console shows `Cloud:` without upload errors. Run `setup.bat esp32` after `setup.bat wifi`. |
+| The phone stops speaking | Keep the dashboard page in front with the screen on, and press **Test voice** once. |
 | The window says `pico: waiting` | The Pico and the laptop must be on the same Wi-Fi. Run `setup.bat firewall`. If the Pico LED blinks fast, run `setup.bat wifi` then `setup.bat pico`. |
 | `cam: waiting for camera` | Check the camera LED: red = ribbon, blue = Wi-Fi. Try `start.bat --camera-url http://IP/stream`; the IP is printed by `setup.bat esp32`. |
 | The camera resets again and again | The battery is low, or the MT3608 is overloaded. Charge, then lower the frame size and the Wi-Fi power. |
@@ -207,12 +264,13 @@ PRJ-023-Vision-Vest/
   start.bat / start.sh        run (or --demo)
   requirements.txt
   hardware.json               ONE data file: pins, holes, wires, parts (the wiring guide is drawn from it)
-  pico/        config.py  sensors.py  alerts.py  net.py  main.py  secrets_example.py
+  pico/        config.py  sensors.py  alerts.py  net.py  cloud.py  main.py  secrets_example.py
   esp32cam/    esp32cam.ino  camera_pins.h  secrets_example.h
   laptop/      app.py  settings.py  link.py  video.py  detector.py  navigator.py  speech.py  setup_tool.py
                web.py  web/index.html (the web dashboard)
+  cloud/       the Vercel web app: public/ (page, YOLO11n weights), api/, lib/, scripts/ (build, dev server, tests)
   tests/       run_all.py  config_match_test.py  logic_test.py  sim_pico_test.py  link_test.py
-               stream_test.py  web_test.py  model_test.py  hwtest.py (Pico)  mt3608_meter.py (Pico)
+               stream_test.py  web_test.py  model_test.py  cloud_test.py  hwtest.py (Pico)  mt3608_meter.py (Pico)
   docs/        PRJ-023_Hardware_Wiring_Guide.pdf  make_wiring_guide.py  figures.py
 ```
 
