@@ -1,6 +1,6 @@
 {
   "repo": "Hossam-Rezk/PRJ-023-Vision-Vest",
-  "commit": "d97b5b4bb9cace0150333534fd75b0e7544bf055",
+  "commit": "aa4c69d70d96f3f9fa6a2c2292a45358089daae1",
   "pico": {
     "version": "1.1",
     "files": [
@@ -43,7 +43,7 @@
     ]
   },
   "esp32cam": {
-    "version": "1.2",
+    "version": "1.3",
     "chip": "ESP32-S3",
     "parts": [
       {
@@ -71,8 +71,8 @@
         "name": "app.bin",
         "offset": 65536,
         "src": "esp32cam/firmware/app.bin",
-        "size": 1259040,
-        "sha256": "e165857a6ebad5e04e866a08ba3c0c08b9e4e41ef6b03794ddd53d707c93120b"
+        "size": 1259552,
+        "sha256": "d94036a3a37b000902c007f94e9cfb649960b001ce9d61e56f0de97652361d57"
       }
     ]
   },
@@ -163,15 +163,15 @@
       "dst": "setup.html",
       "site": true,
       "src": "cloud/public/setup.html",
-      "size": 11271,
-      "sha256": "d0e9232ca2f97ccee9d2d79e52d26665831c73f28aeb134834686fb56e0147cd"
+      "size": 11336,
+      "sha256": "e9103b34742d027aff76deddaaf64288abed98cbd1723002aeb98502f34798ae"
     },
     {
       "dst": "setup.js",
       "site": true,
       "src": "cloud/public/setup.js",
-      "size": 19708,
-      "sha256": "959019df61734c824731b903712868eeeb978b862afac9ea130f6250ae324602"
+      "size": 21682,
+      "sha256": "e25853abe296b20944a730986d22b4ebc28ba7bb2177d79bae33a5a9188e6f7f"
     },
     {
       "dst": "mpy.js",
