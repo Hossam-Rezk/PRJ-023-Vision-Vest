@@ -8,32 +8,49 @@
 // The laptop finds the camera by itself: every 2 s the board broadcasts a "cam_hello" UDP packet
 // with its stream URL to port 5005. Errors are broadcast the same way so they reach the laptop log.
 //
-// Cloud dashboard: when CLOUD_URL is set in secrets.h (setup.bat wifi), a background task also uploads
-// a frame every CLOUD_FRAME_MS to https://<your-app>.vercel.app/api/cam?vest=<VEST_ID>, plus a status
-// packet and the errors every few seconds. The phone or laptop that opens the dashboard runs YOLO.
+// Cloud dashboard: when a cloud address is set, a background task also uploads a frame every
+// CLOUD_FRAME_MS to https://<your-app>.vercel.app/api/cam?vest=<VEST_ID>, plus a status packet and the
+// errors every few seconds. The phone or laptop that opens the dashboard runs YOLO.
+//
+// Settings (Wi-Fi name and password, cloud address, vest ID) are kept in the board's flash (NVS), so one
+// firmware fits every vest. The setup page https://vision-vest.vercel.app/setup.html flashes this sketch
+// and then sets them over USB serial (115200 baud), one line each:
+//   VV-CONFIG {"ssid":"...","pass":"...","cloud":"https://...","vest":"vest-1"}   -> VV-OK, then restart
+//   VV-INFO                                                                       -> VV-INFO {...}
+// secrets.h is optional: when it is there (setup.bat wifi), its values are used until VV-CONFIG is sent.
 //
 // Board settings (setup.bat sets them for you; for the Arduino IDE see README.md):
 //   Board "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM", Partition "Huge APP",
 //   USB CDC On Boot "Disabled", upload through the programmer base board (CH340, micro-USB).
 //
-// The Wi-Fi name and password are in secrets.h (written by setup.bat).
+// The Wi-Fi name and password: from the setup page (stored in flash), or from secrets.h (setup.bat).
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
+#include <Preferences.h>
 #include "esp_camera.h"
 #include "esp_http_server.h"
+#if __has_include("secrets.h")
 #include "secrets.h"
+#endif
 #include "camera_pins.h"
 
-#ifndef CLOUD_URL            // an older secrets.h without the cloud lines: cloud off
-#define CLOUD_URL ""
+#ifndef WIFI_SSID            // no secrets.h: the setup page sets everything over USB serial
+#define WIFI_SSID ""
+#endif
+#ifndef WIFI_PASSWORD
+#define WIFI_PASSWORD ""
+#endif
+#ifndef CLOUD_URL            // an older secrets.h without the cloud lines
+#define CLOUD_URL "https://vision-vest.vercel.app"
 #endif
 #ifndef VEST_ID
 #define VEST_ID "vest-1"
 #endif
+#define FW_VERSION "1.2"
 
 // =========================================================================== SETTINGS
 // Frame size: FRAMESIZE_QVGA (320x240) is fastest and uses the least power,
@@ -54,7 +71,7 @@
 #define ANNOUNCE_MS      2000
 #define LED_BRIGHTNESS   6                  // onboard RGB LED, 0-255. Keep low: it costs current.
 
-// Cloud upload (only when CLOUD_URL in secrets.h is not empty)
+// Cloud upload (only when the cloud address is not empty)
 #define CLOUD_FRAME_MS   400                // one frame every 400 ms = 2.5 frames/s (each is one HTTPS request)
 #define CLOUD_HELLO_MS   5000               // status packet + errors
 #define CLOUD_MAX_JPEG   (250 * 1024)       // bigger frames are skipped
@@ -71,6 +88,7 @@ float fps = 0;
 uint32_t seqNo = 0;
 String lastError = "";
 uint32_t errorCount = 0;
+String cfgSsid, cfgPass, cfgCloud, cfgVest;   // the settings in use (flash, else secrets.h)
 volatile uint32_t cloudOkMs = 0;            // millis() of the last frame the cloud accepted
 volatile uint32_t cloudFrames = 0;
 SemaphoreHandle_t errLock = nullptr;
@@ -271,7 +289,8 @@ String helloJson() {
 }
 
 void cloudTask(void *) {
-  const String base = String(CLOUD_URL);
+  const String base = cfgCloud;
+  const String vestQ = "/api/cam?vest=" + cfgVest;
   const bool tls = base.startsWith("https://");
   WiFiClientSecure secure;
   secure.setInsecure();                    // no certificate store on the board; the data is still encrypted
@@ -284,13 +303,13 @@ void cloudTask(void *) {
   uint8_t *copy = (uint8_t *)(psramFound() ? ps_malloc(CLOUD_MAX_JPEG) : malloc(60 * 1024));
   const size_t copyMax = psramFound() ? CLOUD_MAX_JPEG : 60 * 1024;
   uint32_t lastHello = 0, lastFail = 0, fails = 0;
-  Serial.println("Cloud: " + base + "/api/cam?vest=" VEST_ID);
+  Serial.println("Cloud: " + base + vestQ);
   for (;;) {
     uint32_t t0 = millis();
     if (WiFi.status() != WL_CONNECTED) { http.end(); delay(1000); continue; }
     if (t0 - lastHello >= CLOUD_HELLO_MS || lastHello == 0) {
       lastHello = t0;
-      if (http.begin(client, base + "/api/cam?vest=" VEST_ID)) {
+      if (http.begin(client, base + vestQ)) {
         http.addHeader("Content-Type", "application/json");
         int code = http.POST(helloJson());
         if (code > 0) http.getString();
@@ -305,7 +324,7 @@ void cloudTask(void *) {
         esp_camera_fb_return(fb);
       }
       if (len) {
-        String url = base + "/api/cam?vest=" VEST_ID "&fps=" + String(fps, 1) + "&rssi=" + String(WiFi.RSSI()) +
+        String url = base + vestQ + "&fps=" + String(fps, 1) + "&rssi=" + String(WiFi.RSSI()) +
                      "&sensor=" + sensorName + "&errors=" + String(errorCount);
         int code = -1;
         if (http.begin(client, url)) {
@@ -323,7 +342,7 @@ void cloudTask(void *) {
           if (millis() - lastFail > 30000) {
             lastFail = millis();
             reportError("cloud upload failed (" + (code < 0 ? HTTPClient::errorToString(code) : "HTTP " + String(code)) +
-                        "): check CLOUD_URL in secrets.h and the internet on this Wi-Fi");
+                        "): check the cloud address (setup page) and the internet on this Wi-Fi");
           }
           delay(min<uint32_t>(fails * 1000, 10000));
         }
@@ -334,19 +353,107 @@ void cloudTask(void *) {
   }
 }
 
+// ---------------------------------------------------------------- settings (flash) and USB serial commands
+void loadConfig() {
+  Preferences p;
+  p.begin("vv", true);
+  cfgSsid = p.getString("ssid", WIFI_SSID);
+  cfgPass = p.getString("pass", WIFI_PASSWORD);
+  cfgCloud = p.getString("cloud", CLOUD_URL);
+  cfgVest = p.getString("vest", VEST_ID);
+  p.end();
+  while (cfgCloud.endsWith("/")) cfgCloud.remove(cfgCloud.length() - 1);
+}
+
+String jsonEsc(const String &v) {
+  String o;
+  for (size_t i = 0; i < v.length(); i++) {
+    char c = v[i];
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if ((uint8_t)c >= 0x20) o += c;
+  }
+  return o;
+}
+
+// The value of "key" in a flat JSON object of strings (handles \" and \\). found=false when missing.
+String jsonGet(const String &j, const char *key, bool &found) {
+  String k = String("\"") + key + "\"";
+  int i = j.indexOf(k);
+  found = false;
+  if (i < 0) return "";
+  i = j.indexOf(':', i + k.length());
+  if (i < 0) return "";
+  i = j.indexOf('"', i);
+  if (i < 0) return "";
+  String out;
+  for (int n = i + 1; n < (int)j.length(); n++) {
+    char c = j[n];
+    if (c == '\\' && n + 1 < (int)j.length()) { out += j[++n]; continue; }
+    if (c == '"') { found = true; return out; }
+    out += c;
+  }
+  return "";
+}
+
+void printInfo() {
+  Serial.println(String("VV-INFO {\"fw\":\"") + FW_VERSION + "\",\"ssid\":\"" + jsonEsc(cfgSsid) +
+                 "\",\"cloud\":\"" + jsonEsc(cfgCloud) + "\",\"vest\":\"" + jsonEsc(cfgVest) +
+                 "\",\"wifi\":" + (WiFi.status() == WL_CONNECTED ? "true" : "false") + ",\"ip\":\"" +
+                 WiFi.localIP().toString() + "\",\"camera\":" + (cameraOk ? "true" : "false") + ",\"sensor\":\"" +
+                 sensorName + "\",\"cloud_ok\":" + (cloudOnline() ? "true" : "false") + ",\"cloud_frames\":" +
+                 String(cloudFrames) + "}");
+}
+
+void pollSerial() {
+  static String line;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') { if (line.length() < 600) line += c; continue; }
+    line.trim();
+    if (line == "VV-INFO") printInfo();
+    else if (line.startsWith("VV-CONFIG ")) {
+      String j = line.substring(10);
+      bool fs, fp, fc, fv;
+      String ssid = jsonGet(j, "ssid", fs), pass = jsonGet(j, "pass", fp);
+      String cloud = jsonGet(j, "cloud", fc), vest = jsonGet(j, "vest", fv);
+      if (!fs || ssid.length() == 0 || ssid.length() > 32 || pass.length() > 64) {
+        Serial.println("VV-ERROR need ssid (1-32 characters) and pass (0-64)");
+      } else {
+        Preferences p;
+        p.begin("vv", false);
+        p.putString("ssid", ssid);
+        p.putString("pass", pass);
+        if (fc) p.putString("cloud", cloud);
+        if (fv && vest.length()) p.putString("vest", vest);
+        p.end();
+        Serial.println("VV-OK saved, restarting");
+        Serial.flush();
+        delay(300);
+        ESP.restart();
+      }
+    }
+    line = "";
+  }
+}
+
 // ---------------------------------------------------------------- Wi-Fi
 void connectWiFi() {
+  if (cfgSsid.length() == 0) {
+    Serial.println("VV-NEEDS-CONFIG no Wi-Fi set: open the setup page (vision-vest.vercel.app/setup.html)");
+    return;
+  }
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.setSleep(false);                 // no modem sleep: smooth video
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
   WiFi.setTxPower(WIFI_TX_POWER);
-  Serial.printf("Wi-Fi: connecting to %s", WIFI_SSID);
+  Serial.printf("Wi-Fi: connecting to %s", cfgSsid.c_str());
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) {
     led(0, 0, (millis() / 250) % 2 ? LED_BRIGHTNESS : 0);   // blue blink = connecting
-    delay(250);
+    for (int i = 0; i < 5; i++) { pollSerial(); delay(50); }  // the setup page may send new settings now
     Serial.print(".");
   }
   Serial.println();
@@ -357,42 +464,47 @@ void setup() {
   errLock = xSemaphoreCreateMutex();
   Serial.begin(115200);
   delay(300);
-  Serial.println("\nVision Vest camera starting");
+  Serial.println("\nVision Vest camera starting, firmware " FW_VERSION);
+  loadConfig();
   Serial.printf("Flash %u MB, PSRAM %u KB\n", ESP.getFlashChipSize() / 1048576, ESP.getPsramSize() / 1024);
   led(LED_BRIGHTNESS, LED_BRIGHTNESS, 0);
   cameraOk = startCamera();
   connectWiFi();
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("Wi-Fi connected. Stream: http://" + WiFi.localIP().toString() + "/stream");
+    Serial.println("VV-WIFI-OK " + WiFi.localIP().toString());
     if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
     udp.begin(LAPTOP_PORT + 2);
-  } else {
+  } else if (cfgSsid.length()) {
     Serial.println("Wi-Fi not connected yet (wrong name/password, or the network is 5 GHz only). Retrying.");
   }
   startServer();
   if (!cameraOk) reportError("camera not working: video is off, the rest keeps running");
-  if (strlen(CLOUD_URL) > 0) {
+  if (cfgCloud.length() > 0 && cfgSsid.length() > 0) {
     xTaskCreatePinnedToCore(cloudTask, "cloud", 12288, nullptr, 1, nullptr, 0);
-  } else {
-    Serial.println("Cloud dashboard off (CLOUD_URL is empty in secrets.h)");
+  } else if (cfgSsid.length() > 0) {
+    Serial.println("Cloud dashboard off (no cloud address set)");
   }
+  printInfo();
 }
 
 void loop() {
   static uint32_t lastAnnounce = 0, lastFps = 0, lastFrames = 0, lastWifiMsg = 0;
   static bool wasConnected = false;
+  pollSerial();
   uint32_t now = millis();
   bool up = WiFi.status() == WL_CONNECTED;
 
   if (up && !wasConnected) {
     Serial.println("Wi-Fi up: http://" + WiFi.localIP().toString() + "/stream");
+    Serial.println("VV-WIFI-OK " + WiFi.localIP().toString());
     MDNS.end();
     MDNS.begin(HOSTNAME);
     udp.begin(LAPTOP_PORT + 2);
     lastAnnounce = 0;
   }
   if (!up && wasConnected) Serial.println("Wi-Fi lost, reconnecting");
-  if (!up && now - lastWifiMsg > 10000) {
+  if (!up && cfgSsid.length() && now - lastWifiMsg > 10000) {
     lastWifiMsg = now;
     WiFi.reconnect();
   }
@@ -409,8 +521,10 @@ void loop() {
     if (!cameraOk) reportError("camera not working");
   }
 
-  // LED: red = camera fault, blue blink = no Wi-Fi, green = streaming (laptop or cloud), dim green blink = waiting
+  // LED: red = camera fault, purple blink = no Wi-Fi settings yet, blue blink = no Wi-Fi,
+  //      green = streaming (laptop or cloud), dim green blink = waiting
   if (!cameraOk) led(LED_BRIGHTNESS, 0, 0);
+  else if (!cfgSsid.length()) led((now / 500) % 2 ? LED_BRIGHTNESS : 0, 0, (now / 500) % 2 ? LED_BRIGHTNESS : 0);
   else if (!up) led(0, 0, (now / 250) % 2 ? LED_BRIGHTNESS : 0);
   else if (streaming || cloudOnline()) led(0, LED_BRIGHTNESS, 0);
   else led(0, (now / 1000) % 2 ? LED_BRIGHTNESS : 0, 0);
