@@ -83,7 +83,7 @@ await page.click("#picoBtn");
 await page.waitForFunction(() => /done|not finished/.test(document.getElementById("s2").textContent), null, { timeout: 60000 });
 const s2 = await page.textContent("#s2"), picoLog = await page.textContent("#picoLog");
 check(s2 === "done", "Pico: install finishes", s2 + (s2 === "done" ? "" : "\n" + picoLog.slice(-600)));
-const fw = JSON.parse(readFileSync(join(ROOT, "public/firmware/manifest.json")));
+const fw = await (await fetch(base + "/firmware/manifest.json")).json();
 const same = fw.pico.files.every(f => readFileSync(join(dir, f.name)).equals(readFileSync(join(ROOT, "..", "pico", f.name))));
 check(same, "Pico: the 6 firmware files on the board equal pico/*.py");
 const ns = {};
